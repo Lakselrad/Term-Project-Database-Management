@@ -32,9 +32,7 @@
       <artifactId>spring-security-crypto</artifactId>
     </dependency>
 
-    <!--
-      DATABASE: uncomment these when you connect MySQL through JDBC, and add the
-      spring.datasource.* settings to application.properties.
+    <!-- DATABASE: MySQL driver + JDBC (DataSource). Settings are in application.properties. -->
     <dependency>
       <groupId>mysql</groupId>
       <artifactId>mysql-connector-java</artifactId>
@@ -44,7 +42,6 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-jdbc</artifactId>
     </dependency>
-    -->
 
     <dependency>
       <groupId>junit</groupId>

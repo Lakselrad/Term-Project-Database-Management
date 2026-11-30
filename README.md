@@ -2,8 +2,9 @@
 
 Spring Boot + Mustache front-end template for the CSCI 4370/6370 term project.
 
-> **Status:** front-end only. All data currently comes from an in-memory fake data
-> store (`MockDataStore.java`) that resets every time the app restarts. No MySQL yet.
+> **Status:** games and reviews come from MySQL (`GameService.java`). Accounts and
+> libraries still come from the in-memory fake data store (`MockDataStore.java`), which
+> resets every time the app restarts, until `UserService` and `LibraryService` are connected.
 
 ## Run it
 
@@ -11,7 +12,8 @@ Spring Boot + Mustache front-end template for the CSCI 4370/6370 term project.
 mvn spring-boot:run
 ```
 
-Then open http://localhost:8080. Demo logins: `alex`, `jordan`, `sam` (and `taylor`, `riley`,
+The MySQL database must be running with the tables and data loaded (connection settings are in
+`application.properties`). Then open http://localhost:8080. Demo logins: `alex`, `jordan`, `sam` (and `taylor`, `riley`,
 `casey`, `morgan`, `jamie`). The password for all of them is `password123`.
 
 ## Pages
@@ -20,7 +22,7 @@ Then open http://localhost:8080. Demo logins: `alex`, `jordan`, `sam` (and `tayl
 | --- | --- | --- |
 | `/login`, `/register`, `/logout` | Auth | Sign in / sign up (BCrypt-hashed passwords) |
 | `/` | Home | Top rated games, latest reviews, most reviewed |
-| `/games` | Browse | Search + filter by genre/platform + sort |
+| `/games` | Browse | Search + filter by genre/platform + sort, 24 games per page |
 | `/games/{id}` | Game details | Info, average score, rating breakdown, reviews, write/edit review, add to library |
 | `/top` | Top rated | Leaderboard by average rating, filter by genre |
 | `/library` | My library | Your games by status (Playing / Completed / Wishlist / Dropped) |
@@ -52,14 +54,15 @@ src/main/resources/
 └── static/                      css/styles.css, js/main.js
 ```
 
-## Connecting the database later
+## Connecting the database
 
-1. Uncomment the MySQL + JDBC dependencies in `pom.xml` and the `spring.datasource.*`
-   lines in `application.properties`.
-2. Inject `DataSource` into `GameService`, `LibraryService` and `UserService` (like Project 2)
+1. Done: the MySQL + JDBC dependencies in `pom.xml` and the `spring.datasource.*`
+   lines in `application.properties` are enabled.
+2. Done for `GameService`. For `LibraryService` and `UserService`, inject `DataSource` the same way
    and replace each method body with a prepared statement. The method names and return
    types are already what the controllers and templates expect, so those should not need changes.
 3. Delete `MockDataStore.java`.
+4. Add the new queries to `queries.sql`.
 
 ## Notes for the team
 
@@ -123,7 +126,7 @@ Starting point for the tables (not final):
 
 ### Aden: Accounts + library 
 
-- [ ] Enable MySQL and JDBC in `pom.xml` and `application.properties`
+- [x] Enable MySQL and JDBC in `pom.xml` and `application.properties` (done with Aris's `GameService` work)
 - [ ] Connect `UserService.java` and `LibraryService.java` using prepared statements
 - [ ] Profile queries, including favorite genre in SQL (`ProfileController.java`)
 - [ ] Remove the `MockDataStore.DEMO_PASSWORD` reference in `LoginController.java`
@@ -132,12 +135,12 @@ Starting point for the tables (not final):
 
 ### Aris: Games + reviews 
 
-- [ ] Connect `GameService.java` using prepared statements
-- [ ] Search, filters, top rated and rating breakdown in SQL
-- [ ] Post, edit, delete and helpful votes
-- [ ] Update `Review.java` to take the helpful count and "marked" flag from SQL
-- [ ] Pagination on the browse page
-- [ ] Assemble `queries.sql`
+- [x] Connect `GameService.java` using prepared statements
+- [x] Search, filters, top rated and rating breakdown in SQL
+- [x] Post, edit, delete and helpful votes
+- [x] Update `Review.java` to take the helpful count and "marked" flag from SQL
+- [x] Pagination on the browse page
+- [x] Assemble `queries.sql` (games + reviews done; add the account/library/profile and assistant queries when those are connected)
 
 ### Order
 

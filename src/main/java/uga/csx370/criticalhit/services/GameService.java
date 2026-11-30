@@ -1,12 +1,17 @@
 package uga.csx370.criticalhit.services;
 
+import java.sql.Connection;
+import java.sql.Date;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.IntSummaryStatistics;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Stream;
+
+import javax.sql.DataSource;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -17,198 +22,445 @@ import uga.csx370.criticalhit.models.Review;
 import uga.csx370.criticalhit.utility.Format;
 
 /**
- * Game catalog and review functions.
+ * Game catalog and review functions, backed by MySQL through JDBC.
  *
- * TEMPORARY: reads from MockDataStore. Replace each method body with a JDBC
- * prepared statement when the database is ready; the controllers and
- * templates do not need to change.
+ * Every query is a PreparedStatement. User input only ever goes in through
+ * "?" parameters; the only SQL built at runtime is fixed text picked in Java
+ * (which filters are on, which ORDER BY to use). All queries are also listed
+ * in queries.sql.
+ *
+ * Users are identified by username (that is what the session and controllers
+ * use), so queries look up user_id with a join or subquery on `user`.
  */
 @Service
 public class GameService {
 
-    private final MockDataStore store;
+    // ---------- Shared SQL pieces ----------
+
+    /**
+     * Columns needed to build a Game. Review statistics come from the derived
+     * table "rs" (see GAME_FROM) and the platforms are joined into one string.
+     */
+    private static final String GAME_SELECT = """
+            SELECT g.game_id, g.title, g.release_year,
+                   COALESCE(g.description, '') AS description,
+                   COALESCE(ge.name, '') AS genre,
+                   COALESCE(dev.name, '') AS developer,
+                   COALESCE(pub.name, '') AS publisher,
+                   COALESCE((SELECT GROUP_CONCAT(pl.name ORDER BY pl.name SEPARATOR ', ')
+                               FROM game_platform gp
+                               JOIN platform pl ON pl.platform_id = gp.platform_id
+                              WHERE gp.game_id = g.game_id), '') AS platforms,
+                   COALESCE(rs.rating_avg, 0) AS avg_rating,
+                   COALESCE(rs.rating_count, 0) AS review_count
+            """;
+
+    /** Games with their genre, developer, publisher and per-game review statistics. */
+    private static final String GAME_FROM = """
+              FROM game g
+              LEFT JOIN genre ge ON ge.genre_id = g.genre_id
+              LEFT JOIN company dev ON dev.company_id = g.developer_id
+              LEFT JOIN company pub ON pub.company_id = g.publisher_id
+              LEFT JOIN (SELECT game_id, AVG(rating) AS rating_avg, COUNT(*) AS rating_count
+                           FROM review
+                          GROUP BY game_id) rs ON rs.game_id = g.game_id
+            """;
+
+    /** Just the joins the browse filters need, for counting results. */
+    private static final String GAME_COUNT_FROM = """
+              FROM game g
+              LEFT JOIN genre ge ON ge.genre_id = g.genre_id
+              LEFT JOIN company dev ON dev.company_id = g.developer_id
+            """;
+
+    /**
+     * Columns needed to build a Review for one viewer. The first "?" is always
+     * the viewer's username (for the "marked helpful" flag).
+     */
+    private static final String REVIEW_SELECT = """
+            SELECT r.review_id, r.game_id, g.title AS game_title, u.username,
+                   r.rating, r.title, r.body, r.created_at, r.edited,
+                   (SELECT COUNT(*)
+                      FROM helpful_vote hv
+                     WHERE hv.review_id = r.review_id) AS helpful_count,
+                   EXISTS (SELECT 1
+                             FROM helpful_vote hv
+                             JOIN `user` voter ON voter.user_id = hv.user_id
+                            WHERE hv.review_id = r.review_id
+                              AND voter.username = ?) AS marked_helpful
+              FROM review r
+              JOIN game g ON g.game_id = r.game_id
+              JOIN `user` u ON u.user_id = r.user_id
+            """;
+
+    private static final String REVIEWS_NEWEST_FIRST = " ORDER BY r.created_at DESC, r.review_id DESC";
+
+    private final DataSource dataSource;
 
     @Autowired
-    public GameService(MockDataStore store) {
-        this.store = store;
+    public GameService(DataSource dataSource) {
+        this.dataSource = dataSource;
     }
 
     // ---------- Games ----------
 
     public List<Game> getAllGames() {
-        return store.games.values().stream()
-                .map(this::withStats)
-                .sorted(Comparator.comparing(Game::getTitle))
-                .toList();
+        return queryList(GAME_SELECT + GAME_FROM + gameOrderBy("title"), GameService::mapGame);
     }
 
     public Optional<Game> findGame(int gameId) {
-        return Optional.ofNullable(store.games.get(gameId)).map(this::withStats);
+        return queryOne(GAME_SELECT + GAME_FROM + " WHERE g.game_id = ?", GameService::mapGame, gameId);
     }
 
     /**
      * Search by title/developer text and optional genre and platform filters.
      * sort: "title" (default), "rating", "reviews", "newest".
+     * Returns every match; the browse page uses the paged version below.
      */
     public List<Game> searchGames(String query, String genre, String platform, String sort) {
-        Stream<Game> games = getAllGames().stream();
-        if (!Format.isBlank(query)) {
-            String q = query.trim().toLowerCase();
-            games = games.filter(g -> g.getTitle().toLowerCase().contains(q)
-                    || g.getDeveloper().toLowerCase().contains(q));
-        }
-        if (!Format.isBlank(genre)) {
-            games = games.filter(g -> g.getGenre().equalsIgnoreCase(genre));
-        }
-        if (!Format.isBlank(platform)) {
-            games = games.filter(g -> g.hasPlatform(platform));
-        }
-        return games.sorted(sortOrder(sort)).toList();
+        Where where = browseFilters(query, genre, platform);
+        return queryList(GAME_SELECT + GAME_FROM + where.sql() + gameOrderBy(sort),
+                GameService::mapGame, where.params());
     }
 
+    /** One page of search results. page starts at 1. */
+    public List<Game> searchGames(String query, String genre, String platform, String sort,
+            int page, int pageSize) {
+        Where where = browseFilters(query, genre, platform);
+        int offset = (Math.max(page, 1) - 1) * pageSize;
+        return queryList(GAME_SELECT + GAME_FROM + where.sql() + gameOrderBy(sort) + " LIMIT ? OFFSET ?",
+                GameService::mapGame, where.params(pageSize, offset));
+    }
+
+    /** Number of games matching the search, for pagination. */
+    public int countGames(String query, String genre, String platform) {
+        Where where = browseFilters(query, genre, platform);
+        return queryOne("SELECT COUNT(*) AS game_count" + GAME_COUNT_FROM + where.sql(),
+                rs -> rs.getInt("game_count"), where.params()).orElse(0);
+    }
+
+    /** Genres that have at least one game, A-Z. */
     public List<String> getGenres() {
-        return store.games.values().stream().map(Game::getGenre).distinct().sorted().toList();
+        String sql = """
+                SELECT ge.name
+                  FROM genre ge
+                 WHERE EXISTS (SELECT 1 FROM game g WHERE g.genre_id = ge.genre_id)
+                 ORDER BY ge.name
+                """;
+        return queryList(sql, rs -> rs.getString("name"));
     }
 
+    /** Platforms that have at least one game, A-Z. */
     public List<String> getPlatforms() {
-        return store.games.values().stream()
-                .flatMap(g -> g.getPlatformList().stream())
-                .distinct().sorted().toList();
+        String sql = """
+                SELECT pl.name
+                  FROM platform pl
+                 WHERE EXISTS (SELECT 1 FROM game_platform gp WHERE gp.platform_id = pl.platform_id)
+                 ORDER BY pl.name
+                """;
+        return queryList(sql, rs -> rs.getString("name"));
     }
 
     /** Highest average rating first. Games need at least minReviews reviews to be ranked. */
     public List<Game> getTopRated(String genre, int minReviews, int limit) {
-        return searchGames(null, genre, null, "rating").stream()
-                .filter(g -> g.getReviewCount() >= minReviews)
-                .limit(limit)
-                .toList();
+        Where where = browseFilters(null, genre, null)
+                .and("COALESCE(rs.rating_count, 0) >= ?", minReviews);
+        return queryList(GAME_SELECT + GAME_FROM + where.sql() + gameOrderBy("rating") + " LIMIT ?",
+                GameService::mapGame, where.params(limit));
     }
 
     public List<Game> getMostReviewed(int limit) {
-        return searchGames(null, null, null, "reviews").stream().limit(limit).toList();
+        return queryList(GAME_SELECT + GAME_FROM + gameOrderBy("reviews") + " LIMIT ?",
+                GameService::mapGame, limit);
     }
 
     // ---------- Reviews ----------
 
     /** sort: "helpful" (default), "newest", "highest", "lowest". */
     public List<Review> getReviewsForGame(int gameId, String viewer, String sort) {
-        Comparator<Review> order = switch (sort == null ? "" : sort) {
-            case "newest" -> newestFirst();
-            case "highest" -> Comparator.comparingInt(Review::getRating).reversed().thenComparing(newestFirst());
-            case "lowest" -> Comparator.comparingInt(Review::getRating).thenComparing(newestFirst());
-            default -> Comparator.comparingInt(Review::getHelpfulCount).reversed().thenComparing(newestFirst());
+        String orderBy = switch (sort == null ? "" : sort) {
+            case "newest" -> REVIEWS_NEWEST_FIRST;
+            case "highest" -> " ORDER BY r.rating DESC, r.created_at DESC, r.review_id DESC";
+            case "lowest" -> " ORDER BY r.rating ASC, r.created_at DESC, r.review_id DESC";
+            default -> " ORDER BY helpful_count DESC, r.created_at DESC, r.review_id DESC";
         };
-        return store.reviews.values().stream()
-                .filter(r -> r.getGameId() == gameId)
-                .map(r -> r.viewedBy(viewer))
-                .sorted(order)
-                .toList();
+        return queryList(REVIEW_SELECT + " WHERE r.game_id = ?" + orderBy,
+                rs -> mapReview(rs, viewer), viewer, gameId);
     }
 
     public List<Review> getReviewsByUser(String username, String viewer) {
-        return store.reviews.values().stream()
-                .filter(r -> r.getUsername().equalsIgnoreCase(username))
-                .map(r -> r.viewedBy(viewer))
-                .sorted(newestFirst())
-                .toList();
+        return queryList(REVIEW_SELECT + " WHERE u.username = ?" + REVIEWS_NEWEST_FIRST,
+                rs -> mapReview(rs, viewer), viewer, username);
     }
 
     public List<Review> getRecentReviews(int limit, String viewer) {
-        return store.reviews.values().stream()
-                .map(r -> r.viewedBy(viewer))
-                .sorted(newestFirst())
-                .limit(limit)
-                .toList();
+        return queryList(REVIEW_SELECT + REVIEWS_NEWEST_FIRST + " LIMIT ?",
+                rs -> mapReview(rs, viewer), viewer, limit);
     }
 
     public Optional<Review> findUserReview(int gameId, String username) {
-        return store.reviews.values().stream()
-                .filter(r -> r.getGameId() == gameId && r.getUsername().equals(username))
-                .findFirst()
-                .map(r -> r.viewedBy(username));
+        return queryOne(REVIEW_SELECT + " WHERE r.game_id = ? AND u.username = ?",
+                rs -> mapReview(rs, username), username, gameId, username);
     }
 
-    /** Count of reviews per star value, from 5 stars down to 1. */
+    /** Count and share of reviews per star value, from 5 stars down to 1 (zero rows included). */
     public List<RatingBar> getRatingDistribution(int gameId) {
-        int[] counts = new int[6];
-        int total = 0;
-        for (Review r : store.reviews.values()) {
-            if (r.getGameId() == gameId) {
-                counts[r.getRating()]++;
-                total++;
-            }
-        }
-        List<RatingBar> bars = new ArrayList<>();
-        for (int stars = 5; stars >= 1; stars--) {
-            int percent = total == 0 ? 0 : Math.round(100f * counts[stars] / total);
-            bars.add(new RatingBar(stars, counts[stars], percent));
-        }
-        return bars;
+        String sql = """
+                SELECT s.stars,
+                       COUNT(r.review_id) AS review_count,
+                       COALESCE(ROUND(100.0 * COUNT(r.review_id)
+                                      / NULLIF(SUM(COUNT(r.review_id)) OVER (), 0)), 0) AS percentage
+                  FROM (SELECT 5 AS stars UNION ALL SELECT 4 UNION ALL SELECT 3
+                        UNION ALL SELECT 2 UNION ALL SELECT 1) s
+                  LEFT JOIN review r ON r.rating = s.stars AND r.game_id = ?
+                 GROUP BY s.stars
+                 ORDER BY s.stars DESC
+                """;
+        return queryList(sql, rs -> new RatingBar(rs.getInt("stars"), rs.getInt("review_count"),
+                rs.getInt("percentage")), gameId);
     }
 
     /**
-     * Creates the user's review for a game, or updates it if they already wrote one.
-     * Returns true if an existing review was updated.
+     * Creates the user's review for a game, or updates it if they already wrote one
+     * (review is unique on user_id + game_id). Returns true if an existing review was updated.
      */
-    public synchronized boolean saveReview(int gameId, String username, int rating, String title, String body) {
-        Game game = store.games.get(gameId);
-        if (game == null) {
-            throw new IllegalArgumentException("Unknown game " + gameId);
+    public boolean saveReview(int gameId, String username, int rating, String title, String body) {
+        String updateSql = """
+                UPDATE review
+                   SET rating = ?, title = ?, body = ?, edited = TRUE
+                 WHERE game_id = ?
+                   AND user_id = (SELECT user_id FROM `user` WHERE username = ?)
+                """;
+        if (update(updateSql, rating, title, body, gameId, username) > 0) {
+            return true;
         }
-        for (Review r : store.reviews.values()) {
-            if (r.getGameId() == gameId && r.getUsername().equals(username)) {
-                r.update(rating, title, body);
-                return true;
+
+        String insertSql = """
+                INSERT INTO review (user_id, game_id, rating, title, body, created_at, edited)
+                SELECT u.user_id, ?, ?, ?, ?, CURRENT_TIMESTAMP, FALSE
+                  FROM `user` u
+                 WHERE u.username = ?
+                """;
+        try {
+            if (update(insertSql, gameId, rating, title, body, username) == 0) {
+                throw new IllegalArgumentException("Unknown user " + username);
             }
-        }
-        Review review = new Review(store.nextReviewId(), gameId, game.getTitle(), username,
-                rating, title, body, LocalDate.now());
-        store.reviews.put(review.getReviewId(), review);
-        return false;
-    }
-
-    /** Deletes a review if it belongs to the user. Returns true if deleted. */
-    public boolean deleteReview(int reviewId, String username) {
-        Review review = store.reviews.get(reviewId);
-        if (review == null || !review.getUsername().equals(username)) {
             return false;
+        } catch (DuplicateRowException e) {
+            // The same review was inserted a moment ago (e.g. a double click), so update it instead.
+            update(updateSql, rating, title, body, gameId, username);
+            return true;
         }
-        store.reviews.remove(reviewId);
-        return true;
     }
 
+    /**
+     * Deletes a review if it belongs to the user, together with its helpful votes.
+     * Both deletes run in one transaction. Returns true if the review was deleted.
+     */
+    public boolean deleteReview(int reviewId, String username) {
+        String deleteVotesSql = """
+                DELETE FROM helpful_vote
+                 WHERE review_id IN (SELECT r.review_id
+                                       FROM review r
+                                       JOIN `user` u ON u.user_id = r.user_id
+                                      WHERE r.review_id = ? AND u.username = ?)
+                """;
+        String deleteReviewSql = """
+                DELETE FROM review
+                 WHERE review_id = ?
+                   AND user_id = (SELECT user_id FROM `user` WHERE username = ?)
+                """;
+        try (Connection conn = dataSource.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                execute(conn, deleteVotesSql, reviewId, username);
+                int deleted = execute(conn, deleteReviewSql, reviewId, username);
+                conn.commit();
+                return deleted > 0;
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
+            }
+        } catch (SQLException e) {
+            throw databaseError(e);
+        }
+    }
+
+    /** Adds the user's helpful vote, or removes it if they already voted. Own reviews are ignored. */
     public void toggleHelpful(int reviewId, String username) {
-        Review review = store.reviews.get(reviewId);
-        if (review != null && !review.getUsername().equals(username)) {
-            review.toggleHelpful(username);
+        String removeVoteSql = """
+                DELETE FROM helpful_vote
+                 WHERE review_id = ?
+                   AND user_id = (SELECT user_id FROM `user` WHERE username = ?)
+                """;
+        if (update(removeVoteSql, reviewId, username) > 0) {
+            return;
+        }
+
+        // Inserts nothing if the review does not exist or the voter wrote it.
+        String addVoteSql = """
+                INSERT INTO helpful_vote (review_id, user_id)
+                SELECT r.review_id, u.user_id
+                  FROM review r
+                  JOIN `user` u ON u.user_id <> r.user_id
+                 WHERE r.review_id = ? AND u.username = ?
+                """;
+        try {
+            update(addVoteSql, reviewId, username);
+        } catch (DuplicateRowException e) {
+            // Already voted (double click). Nothing to do.
         }
     }
 
-    // ---------- Helpers ----------
+    // ---------- Building SQL ----------
 
-    private Game withStats(Game game) {
-        IntSummaryStatistics stats = store.reviews.values().stream()
-                .filter(r -> r.getGameId() == game.getGameId())
-                .mapToInt(Review::getRating)
-                .summaryStatistics();
-        double avg = stats.getCount() == 0 ? 0 : stats.getAverage();
-        return game.withStats(avg, (int) stats.getCount());
+    /** WHERE conditions for the browse/search filters. Blank filters are skipped. */
+    private static Where browseFilters(String query, String genre, String platform) {
+        Where where = new Where();
+        if (!Format.isBlank(query)) {
+            // Relies on MySQL's default case-insensitive collation, so "zelda" matches "Zelda".
+            String pattern = "%" + escapeLike(query.trim()) + "%";
+            where.and("(g.title LIKE ? OR dev.name LIKE ?)", pattern, pattern);
+        }
+        if (!Format.isBlank(genre)) {
+            where.and("ge.name = ?", genre);
+        }
+        if (!Format.isBlank(platform)) {
+            where.and("""
+                    EXISTS (SELECT 1
+                              FROM game_platform gp
+                              JOIN platform pl ON pl.platform_id = gp.platform_id
+                             WHERE gp.game_id = g.game_id AND pl.name = ?)""", platform);
+        }
+        return where;
     }
 
-    private static Comparator<Game> sortOrder(String sort) {
+    /** ORDER BY for game lists. Only these fixed strings are ever added to the SQL. */
+    private static String gameOrderBy(String sort) {
         return switch (sort == null ? "" : sort) {
-            case "rating" -> Comparator.comparingDouble(Game::getAvgRating).reversed()
-                    .thenComparing(Comparator.comparingInt(Game::getReviewCount).reversed());
-            case "reviews" -> Comparator.comparingInt(Game::getReviewCount).reversed()
-                    .thenComparing(Game::getTitle);
-            case "newest" -> Comparator.comparingInt(Game::getReleaseYear).reversed()
-                    .thenComparing(Game::getTitle);
-            default -> Comparator.comparing(Game::getTitle);
+            case "rating" -> " ORDER BY avg_rating DESC, review_count DESC, g.title, g.game_id";
+            case "reviews" -> " ORDER BY review_count DESC, g.title, g.game_id";
+            case "newest" -> " ORDER BY g.release_year DESC, g.title, g.game_id";
+            default -> " ORDER BY g.title, g.game_id";
         };
     }
 
-    private static Comparator<Review> newestFirst() {
-        return Comparator.comparing(Review::getCreatedAt).reversed()
-                .thenComparing(Comparator.comparingInt(Review::getReviewId).reversed());
+    /** Makes % and _ in the search text match literally (backslash is MySQL's LIKE escape). */
+    private static String escapeLike(String text) {
+        return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    /** A list of AND-ed conditions and the values for their "?" placeholders, in order. */
+    private static final class Where {
+        private final List<String> conditions = new ArrayList<>();
+        private final List<Object> params = new ArrayList<>();
+
+        Where and(String condition, Object... values) {
+            conditions.add(condition);
+            params.addAll(Arrays.asList(values));
+            return this;
+        }
+
+        String sql() {
+            return conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
+        }
+
+        /** The condition values followed by any extra values (e.g. LIMIT/OFFSET). */
+        Object[] params(Object... extra) {
+            List<Object> all = new ArrayList<>(params);
+            all.addAll(Arrays.asList(extra));
+            return all.toArray();
+        }
+    }
+
+    // ---------- Mapping rows to models ----------
+
+    private static Game mapGame(ResultSet rs) throws SQLException {
+        return new Game(rs.getInt("game_id"), rs.getString("title"), rs.getString("developer"),
+                rs.getString("publisher"), rs.getInt("release_year"), rs.getString("genre"),
+                rs.getString("platforms"), rs.getString("description"),
+                rs.getDouble("avg_rating"), rs.getInt("review_count"));
+    }
+
+    private static Review mapReview(ResultSet rs, String viewer) throws SQLException {
+        String author = rs.getString("username");
+        Date created = rs.getDate("created_at");
+        LocalDate createdAt = created == null ? null : created.toLocalDate();
+        return new Review(rs.getInt("review_id"), rs.getInt("game_id"), rs.getString("game_title"),
+                author, rs.getInt("rating"), rs.getString("title"), rs.getString("body"),
+                createdAt, rs.getBoolean("edited"), rs.getInt("helpful_count"),
+                author.equals(viewer), rs.getBoolean("marked_helpful"));
+    }
+
+    // ---------- JDBC helpers ----------
+
+    @FunctionalInterface
+    private interface RowMapper<T> {
+        T map(ResultSet rs) throws SQLException;
+    }
+
+    /** Thrown when an INSERT hits a primary key / unique constraint. */
+    private static final class DuplicateRowException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        DuplicateRowException(SQLException cause) {
+            super(cause);
+        }
+    }
+
+    /** Runs a SELECT and maps every row. */
+    private <T> List<T> queryList(String sql, RowMapper<T> mapper, Object... params) {
+        try (Connection conn = dataSource.getConnection();
+                PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            setParams(pstmt, params);
+            try (ResultSet rs = pstmt.executeQuery()) {
+                List<T> rows = new ArrayList<>();
+                while (rs.next()) {
+                    rows.add(mapper.map(rs));
+                }
+                return rows;
+            }
+        } catch (SQLException e) {
+            throw databaseError(e);
+        }
+    }
+
+    /** Runs a SELECT and maps the first row, if there is one. */
+    private <T> Optional<T> queryOne(String sql, RowMapper<T> mapper, Object... params) {
+        return queryList(sql, mapper, params).stream().findFirst();
+    }
+
+    /** Runs an INSERT / UPDATE / DELETE on its own connection. Returns the number of rows changed. */
+    private int update(String sql, Object... params) {
+        try (Connection conn = dataSource.getConnection()) {
+            return execute(conn, sql, params);
+        } catch (SQLException e) {
+            // MySQL error 1062 = duplicate key (23505 is the standard SQLState for the same thing).
+            // Other constraint errors, like a missing foreign key, are real errors.
+            if (e.getErrorCode() == 1062 || "23505".equals(e.getSQLState())) {
+                throw new DuplicateRowException(e);
+            }
+            throw databaseError(e);
+        }
+    }
+
+    /** Runs an INSERT / UPDATE / DELETE on the given connection (for transactions). */
+    private static int execute(Connection conn, String sql, Object... params) throws SQLException {
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            setParams(pstmt, params);
+            return pstmt.executeUpdate();
+        }
+    }
+
+    private static void setParams(PreparedStatement pstmt, Object... params) throws SQLException {
+        for (int i = 0; i < params.length; i++) {
+            pstmt.setObject(i + 1, params[i]);
+        }
+    }
+
+    private static RuntimeException databaseError(SQLException e) {
+        return new IllegalStateException("Database error: " + e.getMessage(), e);
     }
 }

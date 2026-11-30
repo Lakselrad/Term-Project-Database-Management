@@ -764,6 +764,55 @@ textarea {
     min-width: 200px;
 }
 
+/* ---------- Pagination ---------- */
+.pagination {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    margin-top: 32px;
+}
+
+.page-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 38px;
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-small);
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+.page-link:hover {
+    color: var(--text);
+    background: var(--bg-hover);
+}
+
+.page-current {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+}
+
+.page-current:hover {
+    background: var(--primary-hover);
+    color: #fff;
+}
+
+.page-disabled {
+    opacity: 0.4;
+    pointer-events: none;
+}
+
+.page-gap {
+    color: var(--text-muted);
+    padding: 0 4px;
+}
+
 /* ---------- Game details ---------- */
 .game-hero {
     display: flex;
