@@ -72,7 +72,7 @@ src/main/resources/
 
 # Team Tasks
 
-## Completed: Teammate 1 (name: ______)
+## Completed: Teammate 1 - Lior
 
 The app skeleton and front end. It currently runs on temporary in-memory data (`MockDataStore.java`), with no MySQL yet.
 
@@ -110,7 +110,7 @@ Starting point for the tables (not final):
 - `helpful_vote` (review_id, user_id)
 - `library_entry` (user_id, game_id, status, added_on)
 
-### Person 1: Design + AI 
+### Person 1: Design + AI - Poojitha
 
 - [ ] `prelim.pdf`: title, problem, solution, user interfaces, preliminary ER diagram, technologies
 - [ ] `db_design.pdf`: ER model, resulting tables, functional dependencies, normalization to BCNF/3NF, comparison of both table sets
