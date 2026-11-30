@@ -97,7 +97,6 @@ Run with `mvn spring-boot:run`, then open http://localhost:8080.
 
 - [ ] Agree on the tables
 - [ ] Pick a games dataset
-- [ ] Set internal deadlines
 
 Starting point for the tables (not final):
 
