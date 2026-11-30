@@ -93,10 +93,6 @@ Run with `mvn spring-boot:run`, then open http://localhost:8080.
 
 ## Remaining work
 
-### First, everyone (about 1 hour)
-
-- [ ] Agree on the tables
-- [ ] Pick a games dataset
 
 Starting point for the tables (not final):
 
