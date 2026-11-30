@@ -106,14 +106,14 @@ Starting point for the tables (not final):
 - `helpful_vote` (review_id, user_id)
 - `library_entry` (user_id, game_id, status, added_on)
 
-### Person 1: Design + AI - Poojitha
+### Poojitha: Design + AI
 
 - [ ] `prelim.pdf`: title, problem, solution, user interfaces, preliminary ER diagram, technologies
 - [ ] `db_design.pdf`: ER model, resulting tables, functional dependencies, normalization to BCNF/3NF, comparison of both table sets
 - [ ] `ddl.sql`
 - [ ] Gemini integration in `AssistantService.java`
 
-### Person 2: Data + performance 
+### Liam: Data + performance 
 
 - [ ] Docker MySQL setup
 - [ ] Load the games dataset
@@ -121,7 +121,7 @@ Starting point for the tables (not final):
 - [ ] `data.sql` and `datasource.txt`
 - [ ] At least 2 indexes, with before and after timings in `perf.txt`
 
-### Person 3: Accounts + library 
+### Aden: Accounts + library 
 
 - [ ] Enable MySQL and JDBC in `pom.xml` and `application.properties`
 - [ ] Connect `UserService.java` and `LibraryService.java` using prepared statements
@@ -130,7 +130,7 @@ Starting point for the tables (not final):
 - [ ] Delete `MockDataStore.java` after all services are connected
 - [ ] `security.txt`
 
-### Person 4: Games + reviews 
+### Aris: Games + reviews 
 
 - [ ] Connect `GameService.java` using prepared statements
 - [ ] Search, filters, top rated and rating breakdown in SQL
