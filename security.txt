@@ -1,0 +1,23 @@
+Critical Hit - how user passwords are stored
+
+1. Passwords are hashed with BCrypt, using BCryptPasswordEncoder from the
+   spring-security-crypto library (cost factor 10). BCrypt adds a random salt
+   to every password, so two users with the same password get different hashes.
+   The salt is stored inside the hash string itself.
+
+2. Only the hash is stored, in the user.password_hash column. The plain text
+   password is never saved to the database or written to the logs.
+
+3. At login (UserService.authenticate) the app loads the hash for the username
+   and checks the typed password with BCryptPasswordEncoder.matches(). BCrypt
+   is slow on purpose, which makes brute-forcing stolen hashes expensive.
+
+4. Registration requires a password of at least 8 characters, and both password
+   fields must match (RegistrationController).
+
+5. Every SQL statement is a JDBC PreparedStatement with "?" parameters, so user
+   input such as the username can not change the SQL (no SQL injection).
+
+6. The logged in user is kept per browser session (UserService is @SessionScope).
+   Pages other than login and register are protected by AuthInterceptor, which
+   redirects to /login when nobody is logged in.

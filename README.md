@@ -2,9 +2,8 @@
 
 Spring Boot + Mustache front-end template for the CSCI 4370/6370 term project.
 
-> **Status:** games and reviews come from MySQL (`GameService.java`). Accounts and
-> libraries still come from the in-memory fake data store (`MockDataStore.java`), which
-> resets every time the app restarts, until `UserService` and `LibraryService` are connected.
+> **Status:** games, reviews, accounts and libraries all come from MySQL through JDBC.
+> `GameService` still uses the old draft schema and needs updating to match `ddl.sql`.
 
 ## Run it
 
@@ -13,8 +12,8 @@ mvn spring-boot:run
 ```
 
 The MySQL database must be running with the tables and data loaded (connection settings are in
-`application.properties`). Then open http://localhost:8080. Demo logins: `alex`, `jordan`, `sam` (and `taylor`, `riley`,
-`casey`, `morgan`, `jamie`). The password for all of them is `password123`.
+`application.properties`). Then open http://localhost:8080 and log in with one of the
+demo accounts from `data.sql`.
 
 ## Pages
 
@@ -47,7 +46,6 @@ src/main/java/uga/csx370/criticalhit/
 ├── controllers/                 one controller per page
 ├── models/                      Game, Review, User, LibraryEntry + small view helpers
 ├── services/                    GameService, LibraryService, UserService, AssistantService
-│   └── MockDataStore.java       <-- TEMPORARY fake data, delete when the DB is connected
 └── utility/Format.java          stars, colors, redirects with messages
 src/main/resources/
 ├── templates/                   *_page.mustache + fragments/
@@ -58,11 +56,9 @@ src/main/resources/
 
 1. Done: the MySQL + JDBC dependencies in `pom.xml` and the `spring.datasource.*`
    lines in `application.properties` are enabled.
-2. Done for `GameService`. For `LibraryService` and `UserService`, inject `DataSource` the same way
-   and replace each method body with a prepared statement. The method names and return
-   types are already what the controllers and templates expect, so those should not need changes.
-3. Delete `MockDataStore.java`.
-4. Add the new queries to `queries.sql`.
+2. Done: `GameService`, `UserService` and `LibraryService` use `DataSource` and prepared statements.
+3. Done: `MockDataStore.java` is deleted.
+4. Add any new queries to `queries.sql`.
 
 ## Notes for the team
 
@@ -97,17 +93,10 @@ Run with `mvn spring-boot:run`, then open http://localhost:8080.
 ## Remaining work
 
 
-Starting point for the tables (not final):
-
-- `user` (user_id, username, password_hash, display_name, bio, joined_on)
-- `company` (company_id, name), used for developer and publisher
-- `genre` (genre_id, name)
-- `platform` (platform_id, name)
-- `game` (game_id, title, release_year, description, genre_id, developer_id, publisher_id)
-- `game_platform` (game_id, platform_id)
-- `review` (review_id, user_id, game_id, rating, title, body, created_at, edited), unique on (user_id, game_id)
-- `helpful_vote` (review_id, user_id)
-- `library_entry` (user_id, game_id, status, added_on)
+The final schema is `ddl.sql` (based on the PlayMyData dataset). It differs from the first draft:
+there is no `company` table, genres go through `game_genre` (a game can have several),
+and `game` has `summary` / `rating` / `hours_*` instead of `release_year` / `description`.
+`GameService` was written against the draft and needs updating to match.
 
 ### Poojitha: Design + AI
 
@@ -116,7 +105,7 @@ Starting point for the tables (not final):
 - [ ] `ddl.sql`
 - [ ] Gemini integration in `AssistantService.java`
 
-### Liam: Data + performance 
+### Aden: Data + performance 
 
 - [ ] Docker MySQL setup
 - [ ] Load the games dataset
@@ -124,14 +113,15 @@ Starting point for the tables (not final):
 - [ ] `data.sql` and `datasource.txt`
 - [ ] At least 2 indexes, with before and after timings in `perf.txt`
 
-### Aden: Accounts + library 
+### Liam: Accounts + library 
 
 - [x] Enable MySQL and JDBC in `pom.xml` and `application.properties` (done with Aris's `GameService` work)
-- [ ] Connect `UserService.java` and `LibraryService.java` using prepared statements
-- [ ] Profile queries, including favorite genre in SQL (`ProfileController.java`)
-- [ ] Remove the `MockDataStore.DEMO_PASSWORD` reference in `LoginController.java`
-- [ ] Delete `MockDataStore.java` after all services are connected
-- [ ] `security.txt`
+- [x] Connect `UserService.java` and `LibraryService.java` using prepared statements
+- [x] Profile queries, including favorite genre in SQL (`ProfileController.java`)
+- [x] Remove the `MockDataStore.DEMO_PASSWORD` reference in `LoginController.java`
+- [x] Delete `MockDataStore.java` after all services are connected
+- [x] `security.txt`
+- [x] Account and library queries added to `queries.sql`
 
 ### Aris: Games + reviews 
 

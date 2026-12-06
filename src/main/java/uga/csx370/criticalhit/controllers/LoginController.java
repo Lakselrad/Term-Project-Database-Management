@@ -7,7 +7,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.ModelAndView;
 
-import uga.csx370.criticalhit.services.MockDataStore;
 import uga.csx370.criticalhit.services.UserService;
 import uga.csx370.criticalhit.utility.Format;
 
@@ -31,7 +30,6 @@ public class LoginController {
         // Visiting the login page logs the user out.
         userService.unAuthenticate();
         mv.addObject("pageTitle", "Log in");
-        mv.addObject("demoPassword", MockDataStore.DEMO_PASSWORD);
         mv.addObject("errorMessage", error);
         mv.addObject("infoMessage", info);
         return mv;

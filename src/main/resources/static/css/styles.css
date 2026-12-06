@@ -1269,15 +1269,6 @@ textarea {
     font-weight: 600;
 }
 
-.demo-hint {
-    margin-top: 20px;
-    padding: 10px 12px;
-    font-size: 0.85rem;
-    color: var(--text-muted);
-    background: var(--bg);
-    border-radius: var(--radius-small);
-}
-
 /* ---------- Footer ---------- */
 .footer {
     border-top: 1px solid var(--border);

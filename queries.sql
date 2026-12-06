@@ -327,17 +327,85 @@ SELECT r.review_id, u.user_id
  WHERE r.review_id = ? AND u.username = ?;
 
 
--- =====================================================================
--- ACCOUNTS, LIBRARY, PROFILE STATS (UserService.java, LibraryService.java,
--- ProfileController.java) - to be added when those are connected
--- =====================================================================
+-- accounts, library and profile stats (UserService.java, LibraryService.java)
 
--- TODO: login (find password hash by username)
--- TODO: register (insert user)
--- TODO: find user by username
--- TODO: library list (optionally by status), status counts, status of one game
--- TODO: add / change / remove library entry
--- TODO: profile stats, including favorite genre
+-- log in: get the user and their BCrypt hash, the password is checked in Java
+-- UserService.authenticate, POST /login
+-- ? = username
+SELECT username, display_name, bio, joined_on, password_hash
+  FROM user
+ WHERE username = ?;
+
+-- create an account, fails on the unique username if it is already taken
+-- UserService.registerUser, POST /register
+-- ? = username, ? = BCrypt hash, ? = display name
+INSERT INTO user (username, password_hash, display_name, bio, joined_on)
+VALUES (?, ?, ?, '', CURRENT_DATE);
+
+-- load a user for their profile page
+-- UserService.findUser, /users/{username}
+-- ? = username
+SELECT username, display_name, bio, joined_on
+  FROM user
+ WHERE username = ?;
+
+-- a user's library, newest first. "AND le.status = ?" is only added when a
+-- status tab is picked on /library. also used for the profile library preview
+-- LibraryService.getLibrary, /library and /users/{username}
+-- ? = username, ? = status (optional)
+SELECT le.game_id, le.status, le.added_on
+  FROM library_entry le
+  JOIN user u ON u.user_id = le.user_id
+ WHERE u.username = ?
+   AND le.status = ?
+ ORDER BY le.added_on DESC, le.game_id;
+
+-- number of games in each status (tab counts on /library, completed count on the profile)
+-- LibraryService.getStatusCounts, /library and /users/{username}
+-- ? = username
+SELECT le.status, COUNT(*) AS game_count
+  FROM library_entry le
+  JOIN user u ON u.user_id = le.user_id
+ WHERE u.username = ?
+ GROUP BY le.status;
+
+-- status of one game in the user's library (selected value of the dropdown on the game page)
+-- LibraryService.getStatus, /games/{gameId}
+-- ? = username, ? = game_id
+SELECT le.status
+  FROM library_entry le
+  JOIN user u ON u.user_id = le.user_id
+ WHERE u.username = ?
+   AND le.game_id = ?;
+
+-- add a game to the library, or change its status if it is already there
+-- LibraryService.setStatus, POST /library/{gameId}
+-- ? = game_id, ? = status, ? = username, ? = status
+INSERT INTO library_entry (user_id, game_id, status, added_on)
+SELECT user_id, ?, ?, CURRENT_DATE
+  FROM user
+ WHERE username = ?
+ON DUPLICATE KEY UPDATE status = ?;
+
+-- remove a game from the library
+-- LibraryService.remove, POST /library/{gameId} with an empty status
+-- ? = game_id, ? = username
+DELETE FROM library_entry
+ WHERE game_id = ?
+   AND user_id = (SELECT user_id FROM user WHERE username = ?);
+
+-- favorite genre on the profile: the genre that appears most in the user's library
+-- LibraryService.getFavoriteGenre, /users/{username}
+-- ? = username
+SELECT ge.name
+  FROM library_entry le
+  JOIN user u ON u.user_id = le.user_id
+  JOIN game_genre gg ON gg.game_id = le.game_id
+  JOIN genre ge ON ge.genre_id = gg.genre_id
+ WHERE u.username = ?
+ GROUP BY ge.genre_id, ge.name
+ ORDER BY COUNT(*) DESC, ge.name
+ LIMIT 1;
 
 
 -- =====================================================================
