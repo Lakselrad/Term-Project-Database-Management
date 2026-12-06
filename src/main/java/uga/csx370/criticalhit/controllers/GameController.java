@@ -1,6 +1,8 @@
 package uga.csx370.criticalhit.controllers;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +17,7 @@ import org.springframework.web.servlet.ModelAndView;
 import uga.csx370.criticalhit.models.Game;
 import uga.csx370.criticalhit.models.LibraryEntry;
 import uga.csx370.criticalhit.models.Option;
+import uga.csx370.criticalhit.models.Pagination;
 import uga.csx370.criticalhit.models.Review;
 import uga.csx370.criticalhit.services.GameService;
 import uga.csx370.criticalhit.services.LibraryService;
@@ -27,6 +30,9 @@ import uga.csx370.criticalhit.utility.Format;
 @Controller
 @RequestMapping("/games")
 public class GameController {
+
+    // Games per page on the browse page (divides evenly into 2, 3, 4 and 6 columns).
+    private static final int PAGE_SIZE = 24;
 
     private final GameService gameService;
     private final LibraryService libraryService;
@@ -44,16 +50,27 @@ public class GameController {
             @RequestParam(name = "genre", required = false) String genre,
             @RequestParam(name = "platform", required = false) String platform,
             @RequestParam(name = "sort", required = false, defaultValue = "title") String sort,
+            @RequestParam(name = "page", required = false, defaultValue = "1") int page,
             @RequestParam(name = "error", required = false) String error) {
         ModelAndView mv = new ModelAndView("games_page");
-        List<Game> games = gameService.searchGames(query, genre, platform, sort);
+
+        // Count first so an out-of-range page number can be moved back into range.
+        int total = gameService.countGames(query, genre, platform);
+        Map<String, String> filters = new LinkedHashMap<>();
+        filters.put("q", query);
+        filters.put("genre", genre);
+        filters.put("platform", platform);
+        filters.put("sort", sort);
+        Pagination pagination = new Pagination("/games", filters, page, PAGE_SIZE, total);
+        List<Game> games = gameService.searchGames(query, genre, platform, sort, pagination.getPage(), PAGE_SIZE);
 
         mv.addObject("pageTitle", "Browse games");
         mv.addObject("activeBrowse", true);
         mv.addObject("query", query);
         mv.addObject("games", games);
-        mv.addObject("resultCount", games.size());
+        mv.addObject("resultCount", total);
         mv.addObject("isNoContent", games.isEmpty());
+        mv.addObject("pagination", pagination.isMultiplePages() ? pagination : null);
         mv.addObject("genreOptions", Option.listOf(gameService.getGenres(), genre, "All genres"));
         mv.addObject("platformOptions", Option.listOf(gameService.getPlatforms(), platform, "All platforms"));
         mv.addObject("sortOptions", List.of(

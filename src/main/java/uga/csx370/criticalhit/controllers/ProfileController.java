@@ -3,7 +3,6 @@ package uga.csx370.criticalhit.controllers;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -57,12 +56,7 @@ public class ProfileController {
         List<LibraryEntry> library = libraryService.getLibrary(profileUser.getUsername(), null);
         Map<String, Integer> statusCounts = libraryService.getStatusCounts(profileUser.getUsername());
         double avgGiven = reviews.stream().mapToInt(Review::getRating).average().orElse(0);
-        String favoriteGenre = library.stream()
-                .collect(Collectors.groupingBy(e -> e.getGame().getGenre(), Collectors.counting()))
-                .entrySet().stream()
-                .max(Map.Entry.comparingByValue())
-                .map(Map.Entry::getKey)
-                .orElse("–");
+        String favoriteGenre = libraryService.getFavoriteGenre(profileUser.getUsername());
 
         ModelAndView mv = new ModelAndView("profile_page");
         boolean isOwnProfile = profileUser.getUsername().equals(viewer);

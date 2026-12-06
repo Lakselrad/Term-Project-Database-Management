@@ -10,7 +10,7 @@
 
         <div class="page-header">
             <h1>Browse games</h1>
-            <p class="muted">{{resultCount}} games found</p>
+            <p class="muted">{{resultCount}} games found{{#pagination}} &middot; showing {{firstItem}}&ndash;{{lastItem}}{{/pagination}}</p>
         </div>
 
         <form class="filter-bar" action="/games" method="get">
@@ -39,6 +39,19 @@
         <div class="game-grid">
             {{#games}}{{> fragments/game_card}}{{/games}}
         </div>
+
+        {{#pagination}}
+        <nav class="pagination" aria-label="Result pages">
+            {{#first}}<span class="page-link page-disabled"><i class="fas fa-chevron-left"></i> Prev</span>{{/first}}
+            {{^first}}<a class="page-link" href="{{prevUrl}}" rel="prev"><i class="fas fa-chevron-left"></i> Prev</a>{{/first}}
+            {{#links}}
+            {{#gap}}<span class="page-gap">&hellip;</span>{{/gap}}
+            {{^gap}}<a class="page-link {{#current}}page-current{{/current}}" href="{{url}}" {{#current}}aria-current="page"{{/current}}>{{number}}</a>{{/gap}}
+            {{/links}}
+            {{#last}}<span class="page-link page-disabled">Next <i class="fas fa-chevron-right"></i></span>{{/last}}
+            {{^last}}<a class="page-link" href="{{nextUrl}}" rel="next">Next <i class="fas fa-chevron-right"></i></a>{{/last}}
+        </nav>
+        {{/pagination}}
     </main>
 
     {{> fragments/footer}}

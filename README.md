@@ -2,8 +2,8 @@
 
 Spring Boot + Mustache front-end template for the CSCI 4370/6370 term project.
 
-> **Status:** front-end only. All data currently comes from an in-memory fake data
-> store (`MockDataStore.java`) that resets every time the app restarts. No MySQL yet.
+> **Status:** games, reviews, accounts and libraries all come from MySQL through JDBC.
+> `GameService` still uses the old draft schema and needs updating to match `ddl.sql`.
 
 ## Run it
 
@@ -11,8 +11,9 @@ Spring Boot + Mustache front-end template for the CSCI 4370/6370 term project.
 mvn spring-boot:run
 ```
 
-Then open http://localhost:8080. Demo logins: `alex`, `jordan`, `sam` (and `taylor`, `riley`,
-`casey`, `morgan`, `jamie`). The password for all of them is `password123`.
+The MySQL database must be running with the tables and data loaded (connection settings are in
+`application.properties`). Then open http://localhost:8080 and log in with one of the
+demo accounts from `data.sql`.
 
 ## Pages
 
@@ -20,7 +21,7 @@ Then open http://localhost:8080. Demo logins: `alex`, `jordan`, `sam` (and `tayl
 | --- | --- | --- |
 | `/login`, `/register`, `/logout` | Auth | Sign in / sign up (BCrypt-hashed passwords) |
 | `/` | Home | Top rated games, latest reviews, most reviewed |
-| `/games` | Browse | Search + filter by genre/platform + sort |
+| `/games` | Browse | Search + filter by genre/platform + sort, 24 games per page |
 | `/games/{id}` | Game details | Info, average score, rating breakdown, reviews, write/edit review, add to library |
 | `/top` | Top rated | Leaderboard by average rating, filter by genre |
 | `/library` | My library | Your games by status (Playing / Completed / Wishlist / Dropped) |
@@ -45,21 +46,19 @@ src/main/java/uga/csx370/criticalhit/
 ├── controllers/                 one controller per page
 ├── models/                      Game, Review, User, LibraryEntry + small view helpers
 ├── services/                    GameService, LibraryService, UserService, AssistantService
-│   └── MockDataStore.java       <-- TEMPORARY fake data, delete when the DB is connected
 └── utility/Format.java          stars, colors, redirects with messages
 src/main/resources/
 ├── templates/                   *_page.mustache + fragments/
 └── static/                      css/styles.css, js/main.js
 ```
 
-## Connecting the database later
+## Connecting the database
 
-1. Uncomment the MySQL + JDBC dependencies in `pom.xml` and the `spring.datasource.*`
-   lines in `application.properties`.
-2. Inject `DataSource` into `GameService`, `LibraryService` and `UserService` (like Project 2)
-   and replace each method body with a prepared statement. The method names and return
-   types are already what the controllers and templates expect, so those should not need changes.
-3. Delete `MockDataStore.java`.
+1. Done: the MySQL + JDBC dependencies in `pom.xml` and the `spring.datasource.*`
+   lines in `application.properties` are enabled.
+2. Done: `GameService`, `UserService` and `LibraryService` use `DataSource` and prepared statements.
+3. Done: `MockDataStore.java` is deleted.
+4. Add any new queries to `queries.sql`.
 
 ## Notes for the team
 
@@ -94,17 +93,10 @@ Run with `mvn spring-boot:run`, then open http://localhost:8080.
 ## Remaining work
 
 
-Starting point for the tables (not final):
-
-- `user` (user_id, username, password_hash, display_name, bio, joined_on)
-- `company` (company_id, name), used for developer and publisher
-- `genre` (genre_id, name)
-- `platform` (platform_id, name)
-- `game` (game_id, title, release_year, description, genre_id, developer_id, publisher_id)
-- `game_platform` (game_id, platform_id)
-- `review` (review_id, user_id, game_id, rating, title, body, created_at, edited), unique on (user_id, game_id)
-- `helpful_vote` (review_id, user_id)
-- `library_entry` (user_id, game_id, status, added_on)
+The final schema is `ddl.sql` (based on the PlayMyData dataset). It differs from the first draft:
+there is no `company` table, genres go through `game_genre` (a game can have several),
+and `game` has `summary` / `rating` / `hours_*` instead of `release_year` / `description`.
+`GameService` was written against the draft and needs updating to match.
 
 ### Poojitha: Design + AI
 
@@ -113,7 +105,7 @@ Starting point for the tables (not final):
 - [ ] `ddl.sql`
 - [ ] Gemini integration in `AssistantService.java`
 
-### Liam: Data + performance 
+### Aden: Data + performance 
 
 - [ ] Docker MySQL setup
 - [ ] Load the games dataset
@@ -121,23 +113,24 @@ Starting point for the tables (not final):
 - [ ] `data.sql` and `datasource.txt`
 - [ ] At least 2 indexes, with before and after timings in `perf.txt`
 
-### Aden: Accounts + library 
+### Liam: Accounts + library 
 
-- [ ] Enable MySQL and JDBC in `pom.xml` and `application.properties`
-- [ ] Connect `UserService.java` and `LibraryService.java` using prepared statements
-- [ ] Profile queries, including favorite genre in SQL (`ProfileController.java`)
-- [ ] Remove the `MockDataStore.DEMO_PASSWORD` reference in `LoginController.java`
-- [ ] Delete `MockDataStore.java` after all services are connected
-- [ ] `security.txt`
+- [x] Enable MySQL and JDBC in `pom.xml` and `application.properties` (done with Aris's `GameService` work)
+- [x] Connect `UserService.java` and `LibraryService.java` using prepared statements
+- [x] Profile queries, including favorite genre in SQL (`ProfileController.java`)
+- [x] Remove the `MockDataStore.DEMO_PASSWORD` reference in `LoginController.java`
+- [x] Delete `MockDataStore.java` after all services are connected
+- [x] `security.txt`
+- [x] Account and library queries added to `queries.sql`
 
 ### Aris: Games + reviews 
 
-- [ ] Connect `GameService.java` using prepared statements
-- [ ] Search, filters, top rated and rating breakdown in SQL
-- [ ] Post, edit, delete and helpful votes
-- [ ] Update `Review.java` to take the helpful count and "marked" flag from SQL
-- [ ] Pagination on the browse page
-- [ ] Assemble `queries.sql`
+- [x] Connect `GameService.java` using prepared statements
+- [x] Search, filters, top rated and rating breakdown in SQL
+- [x] Post, edit, delete and helpful votes
+- [x] Update `Review.java` to take the helpful count and "marked" flag from SQL
+- [x] Pagination on the browse page
+- [x] Assemble `queries.sql` (games + reviews done; add the account/library/profile and assistant queries when those are connected)
 
 ### Order
 

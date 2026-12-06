@@ -1,13 +1,15 @@
 package uga.csx370.criticalhit.models;
 
 import java.time.LocalDate;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 import uga.csx370.criticalhit.utility.Format;
 
 /**
- * A review a user wrote for a game.
+ * A review a user wrote for a game, as seen by one viewer.
+ *
+ * Built from one row of a review query in GameService. The helpful count and
+ * the "marked helpful" flag are calculated in SQL for the viewer, and "own"
+ * is set when the viewer wrote the review (shows the edit/delete buttons).
  */
 public class Review {
 
@@ -15,20 +17,18 @@ public class Review {
     private final int gameId;
     private final String gameTitle;
     private final String username;
-    private int rating;
-    private String title;
-    private String body;
+    private final int rating;
+    private final String title;
+    private final String body;
     private final LocalDate createdAt;
-    private boolean edited;
-    // Usernames of people who marked this review as helpful.
-    private final Set<String> helpfulBy = ConcurrentHashMap.newKeySet();
-
-    // Set per viewer, see viewedBy.
-    private boolean own;
-    private boolean markedHelpful;
+    private final boolean edited;
+    private final int helpfulCount;
+    private final boolean own;
+    private final boolean markedHelpful;
 
     public Review(int reviewId, int gameId, String gameTitle, String username, int rating,
-            String title, String body, LocalDate createdAt) {
+            String title, String body, LocalDate createdAt, boolean edited,
+            int helpfulCount, boolean own, boolean markedHelpful) {
         this.reviewId = reviewId;
         this.gameId = gameId;
         this.gameTitle = gameTitle;
@@ -37,37 +37,10 @@ public class Review {
         this.title = title;
         this.body = body;
         this.createdAt = createdAt;
-    }
-
-    /**
-     * Returns a copy prepared for the given viewer, so templates can show
-     * edit/delete buttons only on the viewer's own reviews.
-     */
-    public Review viewedBy(String viewer) {
-        Review copy = new Review(reviewId, gameId, gameTitle, username, rating, title, body, createdAt);
-        copy.helpfulBy.addAll(helpfulBy);
-        copy.edited = edited;
-        copy.own = username.equals(viewer);
-        copy.markedHelpful = helpfulBy.contains(viewer);
-        return copy;
-    }
-
-    public void update(int rating, String title, String body) {
-        this.rating = rating;
-        this.title = title;
-        this.body = body;
-        this.edited = true;
-    }
-
-    /** Adds or removes the user's helpful vote. */
-    public void toggleHelpful(String user) {
-        if (!helpfulBy.remove(user)) {
-            helpfulBy.add(user);
-        }
-    }
-
-    public void addHelpful(String user) {
-        helpfulBy.add(user);
+        this.edited = edited;
+        this.helpfulCount = helpfulCount;
+        this.own = own;
+        this.markedHelpful = markedHelpful;
     }
 
     public int getReviewId() {
@@ -110,14 +83,17 @@ public class Review {
         return edited;
     }
 
+    /** Number of rows in helpful_vote for this review. */
     public int getHelpfulCount() {
-        return helpfulBy.size();
+        return helpfulCount;
     }
 
+    /** True when the viewer wrote this review. */
     public boolean isOwn() {
         return own;
     }
 
+    /** True when the viewer has a row in helpful_vote for this review. */
     public boolean isMarkedHelpful() {
         return markedHelpful;
     }
