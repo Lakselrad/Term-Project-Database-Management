@@ -1,0 +1,23 @@
+Simple Data Generation Strategies:
+
+1. Game Data
+    "games" table used ten samples from "IGN", a game review website: https://www.ign.com/reviews/games
+    These were curated, not directly copied, but the scores reflect their 10-point ratings
+    converted to our 5-star ratings.
+
+    "genre" table used the dropdown list from the above source, while "platforms" uses a short
+    list of the platforms that the *chosen* games were available on, and no older platforms.
+
+    "game_genre" and "game_platform" tables quickly written by Aden to factually fit the chosen titles.
+
+2. User Data
+    "users" table data generated from a short java file, to iterate 100 users.
+
+    "library_entry" table generated via https://www.mockaroo.com/ for random entries within parameters.
+
+3. Review Data
+    "review" table data generated with https://www.mockaroo.com/ for random sentences, 
+        by giving each user [1] review, to avoid pigeonholing.
+
+    "helpful_vote" table data generated with a short java script to iterate across each review for
+        a set number of initial users. 
