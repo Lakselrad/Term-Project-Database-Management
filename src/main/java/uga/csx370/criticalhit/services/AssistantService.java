@@ -8,7 +8,6 @@ import java.time.Duration;
 import java.util.ArrayList; 
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -23,7 +22,7 @@ import uga.csx370.criticalhit.models.Game;
 
 /**
  * Game finder in common terms, for example.
- * It would say something like "games on switch after 2017".
+ * It would say something like "best RPGs on PC".
  * The prompt is sent to Gemini API, which then returns the genre and the JSON. 
  * Those are checked against the lists from the database and is used in the search.
  * If there is no API key or if it fails in general, it does a basic keyword match
@@ -32,10 +31,6 @@ import uga.csx370.criticalhit.models.Game;
 @Service
 public class AssistantService {
 
-    private static final Pattern AFTER_YEAR = Pattern.compile("(?:after|since|newer than) (\\d{4})");
-    private static final Pattern BEFORE_YEAR = Pattern.compile("(?:before|older than) (\\d{4})");
-
-    
     private static final String MODEL = "gemini-3.5-flash-lite";
     private final String API_URL = "https://generativelanguage.googleapis.com/v1beta/models/";
 
@@ -91,23 +86,12 @@ public class AssistantService {
             understood.add("Platform: " + platform);
         }
 
-        int afterYear = yearFrom(AFTER_YEAR, p);
-        int beforeYear = yearFrom(BEFORE_YEAR, p);
-        if (afterYear > 0) {
-            understood.add("Released after " + afterYear);
-        }
-        if (beforeYear > 0) {
-            understood.add("Released before " + beforeYear);
-        }
-
         boolean onlyGood = p.matches(".*\\b(best|top|great|highly rated|good|must play)\\b.*");
         if (onlyGood) {
             understood.add("Rated 4.0 or higher");
         }
 
         List<Game> games = gameService.searchGames(null, genre, platform, "rating").stream()
-                .filter(g -> afterYear == 0 || g.getReleaseYear() > afterYear)
-                .filter(g -> beforeYear == 0 || g.getReleaseYear() < beforeYear)
                 .filter(g -> !onlyGood || g.getAvgRating() >= 4.0)
                 .toList();
 
@@ -181,16 +165,11 @@ public class AssistantService {
             return "Simulation";
         }
         if (p.contains("open world") || p.contains("adventure")) {
-            return "Action-Adventure";
+            return "Adventure";
         }
         if (p.contains("friends") || p.contains("party")) {
             return "Party";
         }
         return null;
-    }
-
-    private static int yearFrom(Pattern pattern, String text) {
-        Matcher m = pattern.matcher(text);
-        return m.find() ? Integer.parseInt(m.group(1)) : 0;
     }
 }

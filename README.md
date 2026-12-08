@@ -2,8 +2,8 @@
 
 Spring Boot + Mustache front-end template for the CSCI 4370/6370 term project.
 
-> **Status:** games, reviews, accounts and libraries all come from MySQL through JDBC.
-> `GameService` still uses the old draft schema and needs updating to match `ddl.sql`.
+> **Status:** games, reviews, accounts and libraries all come from MySQL through JDBC,
+> using the schema in `ddl.sql`.
 
 ## Run it
 
@@ -96,7 +96,9 @@ Run with `mvn spring-boot:run`, then open http://localhost:8080.
 The final schema is `ddl.sql` (based on the PlayMyData dataset). It differs from the first draft:
 there is no `company` table, genres go through `game_genre` (a game can have several),
 and `game` has `summary` / `rating` / `hours_*` instead of `release_year` / `description`.
-`GameService` was written against the draft and needs updating to match.
+`GameService` now matches it: search is by title only, the "Newest release" sort is replaced by
+"Critic score" (`game.rating`), game pages show the critic score and hours to beat, and the
+assistant no longer filters by release year.
 
 ### Poojitha: Design + AI
 
@@ -131,6 +133,7 @@ and `game` has `summary` / `rating` / `hours_*` instead of `release_year` / `des
 - [x] Update `Review.java` to take the helpful count and "marked" flag from SQL
 - [x] Pagination on the browse page
 - [x] Assemble `queries.sql` (games + reviews done; add the account/library/profile and assistant queries when those are connected)
+- [x] Update `GameService.java` and `queries.sql` to the final `ddl.sql` schema
 
 ### Order
 

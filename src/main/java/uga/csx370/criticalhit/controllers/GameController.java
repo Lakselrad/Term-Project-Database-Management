@@ -77,7 +77,7 @@ public class GameController {
                 new Option("title", "Title (A-Z)", sort.equals("title")),
                 new Option("rating", "Highest rated", sort.equals("rating")),
                 new Option("reviews", "Most reviewed", sort.equals("reviews")),
-                new Option("newest", "Newest release", sort.equals("newest"))));
+                new Option("critic", "Critic score", sort.equals("critic"))));
         mv.addObject("errorMessage", error);
         return mv;
     }

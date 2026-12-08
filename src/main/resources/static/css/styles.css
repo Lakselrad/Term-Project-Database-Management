@@ -840,6 +840,21 @@ textarea {
     margin: 12px 0;
 }
 
+/* Genre tags above the game title (a game can have several). */
+.tag-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+/* A single line that ends in "…" when it is too long, e.g. a list of genres. */
+.one-line {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .game-description {
     max-width: 640px;
 }

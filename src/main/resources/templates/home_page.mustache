@@ -14,7 +14,7 @@
                 <p class="muted">What are you playing next? Search the catalog or ask the assistant.</p>
             </div>
             <form class="hero-search" action="/games" method="get">
-                <input name="q" type="search" placeholder="Search by title or developer...">
+                <input name="q" type="search" placeholder="Search by title...">
                 <button type="submit" class="btn btn-primary"><i class="fas fa-search"></i> Search</button>
             </form>
         </section>
@@ -50,7 +50,7 @@
                         <span class="mini-cover" style="{{coverStyle}}">{{initials}}</span>
                         <span class="compact-text">
                             <strong>{{title}}</strong>
-                            <span class="muted small">{{reviewCount}} reviews &middot; {{genre}}</span>
+                            <span class="muted small one-line">{{reviewCount}} reviews &middot; {{genres}}</span>
                         </span>
                         <span class="score-badge inline {{scoreClass}}">{{avgRatingDisplay}}</span>
                     </a>

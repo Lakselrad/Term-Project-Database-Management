@@ -14,7 +14,7 @@
         </div>
 
         <form class="filter-bar" action="/games" method="get">
-            <input name="q" type="search" value="{{query}}" placeholder="Title or developer">
+            <input name="q" type="search" value="{{query}}" placeholder="Game title">
             <select name="genre" data-autosubmit>
                 {{#genreOptions}}<option value="{{value}}" {{#selected}}selected{{/selected}}>{{label}}</option>{{/genreOptions}}
             </select>

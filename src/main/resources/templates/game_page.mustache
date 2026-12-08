@@ -14,13 +14,19 @@
                 <span class="cover-initials">{{initials}}</span>
             </div>
             <div class="game-info">
-                <a href="/games?genre={{genre}}" class="tag">{{genre}}</a>
+                <div class="tag-row">
+                    {{#genreList}}<a href="/games?genre={{.}}" class="tag">{{.}}</a>{{/genreList}}
+                </div>
                 <h1>{{title}}</h1>
-                <p class="muted">{{developer}} &middot; {{publisher}} &middot; {{releaseYear}}</p>
+                <p class="muted">
+                    Critic score {{criticRatingDisplay}}/5 &middot; Main story {{hoursMainDisplay}}
+                    &middot; Main + extras {{hoursExtraDisplay}} &middot; Completionist {{hoursCompletionistDisplay}}
+                </p>
                 <div class="platforms">
                     {{#platformList}}<a class="tag tag-outline" href="/games?platform={{.}}">{{.}}</a>{{/platformList}}
                 </div>
-                <p class="game-description">{{description}}</p>
+                <p class="game-description">{{summary}}</p>
+                {{#storyline}}<p class="game-description muted">{{.}}</p>{{/storyline}}
 
                 <form class="library-form" method="post" action="/library/{{gameId}}">
                     <label for="library-status"><i class="fas fa-book"></i> My library:</label>

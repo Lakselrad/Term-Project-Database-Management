@@ -39,14 +39,20 @@ public class GameService {
 
     /**
      * Columns needed to build a Game. Review statistics come from the derived
-     * table "rs" (see GAME_FROM) and the platforms are joined into one string.
+     * table "rs" (see GAME_FROM). A game can have several genres and platforms,
+     * so each list is joined into one string.
+     * g.rating is the critic score from the dataset; avg_rating is from user reviews.
      */
     private static final String GAME_SELECT = """
-            SELECT g.game_id, g.title, g.release_year,
-                   COALESCE(g.description, '') AS description,
-                   COALESCE(ge.name, '') AS genre,
-                   COALESCE(dev.name, '') AS developer,
-                   COALESCE(pub.name, '') AS publisher,
+            SELECT g.game_id, g.title,
+                   COALESCE(g.summary, '') AS summary,
+                   COALESCE(g.storyline, '') AS storyline,
+                   g.rating AS critic_rating,
+                   g.hours_main, g.hours_extra, g.hours_completionist,
+                   COALESCE((SELECT GROUP_CONCAT(ge.name ORDER BY ge.name SEPARATOR ', ')
+                               FROM game_genre gg
+                               JOIN genre ge ON ge.genre_id = gg.genre_id
+                              WHERE gg.game_id = g.game_id), '') AS genres,
                    COALESCE((SELECT GROUP_CONCAT(pl.name ORDER BY pl.name SEPARATOR ', ')
                                FROM game_platform gp
                                JOIN platform pl ON pl.platform_id = gp.platform_id
@@ -55,22 +61,12 @@ public class GameService {
                    COALESCE(rs.rating_count, 0) AS review_count
             """;
 
-    /** Games with their genre, developer, publisher and per-game review statistics. */
+    /** Games with their per-game review statistics. */
     private static final String GAME_FROM = """
               FROM game g
-              LEFT JOIN genre ge ON ge.genre_id = g.genre_id
-              LEFT JOIN company dev ON dev.company_id = g.developer_id
-              LEFT JOIN company pub ON pub.company_id = g.publisher_id
               LEFT JOIN (SELECT game_id, AVG(rating) AS rating_avg, COUNT(*) AS rating_count
                            FROM review
                           GROUP BY game_id) rs ON rs.game_id = g.game_id
-            """;
-
-    /** Just the joins the browse filters need, for counting results. */
-    private static final String GAME_COUNT_FROM = """
-              FROM game g
-              LEFT JOIN genre ge ON ge.genre_id = g.genre_id
-              LEFT JOIN company dev ON dev.company_id = g.developer_id
             """;
 
     /**
@@ -113,8 +109,8 @@ public class GameService {
     }
 
     /**
-     * Search by title/developer text and optional genre and platform filters.
-     * sort: "title" (default), "rating", "reviews", "newest".
+     * Search by title text and optional genre and platform filters.
+     * sort: "title" (default), "rating", "reviews", "critic".
      * Returns every match; the browse page uses the paged version below.
      */
     public List<Game> searchGames(String query, String genre, String platform, String sort) {
@@ -135,7 +131,7 @@ public class GameService {
     /** Number of games matching the search, for pagination. */
     public int countGames(String query, String genre, String platform) {
         Where where = browseFilters(query, genre, platform);
-        return queryOne("SELECT COUNT(*) AS game_count" + GAME_COUNT_FROM + where.sql(),
+        return queryOne("SELECT COUNT(*) AS game_count FROM game g" + where.sql(),
                 rs -> rs.getInt("game_count"), where.params()).orElse(0);
     }
 
@@ -144,7 +140,7 @@ public class GameService {
         String sql = """
                 SELECT ge.name
                   FROM genre ge
-                 WHERE EXISTS (SELECT 1 FROM game g WHERE g.genre_id = ge.genre_id)
+                 WHERE EXISTS (SELECT 1 FROM game_genre gg WHERE gg.genre_id = ge.genre_id)
                  ORDER BY ge.name
                 """;
         return queryList(sql, rs -> rs.getString("name"));
@@ -237,7 +233,7 @@ public class GameService {
 
         String insertSql = """
                 INSERT INTO review (user_id, game_id, rating, title, body, created_at, edited)
-                SELECT u.user_id, ?, ?, ?, ?, CURRENT_TIMESTAMP, FALSE
+                SELECT u.user_id, ?, ?, ?, ?, CURRENT_DATE, FALSE
                   FROM `user` u
                  WHERE u.username = ?
                 """;
@@ -254,38 +250,16 @@ public class GameService {
     }
 
     /**
-     * Deletes a review if it belongs to the user, together with its helpful votes.
-     * Both deletes run in one transaction. Returns true if the review was deleted.
+     * Deletes a review if it belongs to the user. Its helpful votes are removed by the
+     * ON DELETE CASCADE on helpful_vote. Returns true if the review was deleted.
      */
     public boolean deleteReview(int reviewId, String username) {
-        String deleteVotesSql = """
-                DELETE FROM helpful_vote
-                 WHERE review_id IN (SELECT r.review_id
-                                       FROM review r
-                                       JOIN `user` u ON u.user_id = r.user_id
-                                      WHERE r.review_id = ? AND u.username = ?)
-                """;
-        String deleteReviewSql = """
+        String sql = """
                 DELETE FROM review
                  WHERE review_id = ?
                    AND user_id = (SELECT user_id FROM `user` WHERE username = ?)
                 """;
-        try (Connection conn = dataSource.getConnection()) {
-            conn.setAutoCommit(false);
-            try {
-                execute(conn, deleteVotesSql, reviewId, username);
-                int deleted = execute(conn, deleteReviewSql, reviewId, username);
-                conn.commit();
-                return deleted > 0;
-            } catch (SQLException e) {
-                conn.rollback();
-                throw e;
-            } finally {
-                conn.setAutoCommit(true);
-            }
-        } catch (SQLException e) {
-            throw databaseError(e);
-        }
+        return update(sql, reviewId, username) > 0;
     }
 
     /** Adds the user's helpful vote, or removes it if they already voted. Own reviews are ignored. */
@@ -322,10 +296,15 @@ public class GameService {
         if (!Format.isBlank(query)) {
             // Relies on MySQL's default case-insensitive collation, so "zelda" matches "Zelda".
             String pattern = "%" + escapeLike(query.trim()) + "%";
-            where.and("(g.title LIKE ? OR dev.name LIKE ?)", pattern, pattern);
+            where.and("g.title LIKE ?", pattern);
         }
         if (!Format.isBlank(genre)) {
-            where.and("ge.name = ?", genre);
+            // A game can have several genres, so match any of them.
+            where.and("""
+                    EXISTS (SELECT 1
+                              FROM game_genre gg
+                              JOIN genre ge ON ge.genre_id = gg.genre_id
+                             WHERE gg.game_id = g.game_id AND ge.name = ?)""", genre);
         }
         if (!Format.isBlank(platform)) {
             where.and("""
@@ -342,7 +321,8 @@ public class GameService {
         return switch (sort == null ? "" : sort) {
             case "rating" -> " ORDER BY avg_rating DESC, review_count DESC, g.title, g.game_id";
             case "reviews" -> " ORDER BY review_count DESC, g.title, g.game_id";
-            case "newest" -> " ORDER BY g.release_year DESC, g.title, g.game_id";
+            // Games without a critic score go last.
+            case "critic" -> " ORDER BY g.rating IS NULL, g.rating DESC, g.title, g.game_id";
             default -> " ORDER BY g.title, g.game_id";
         };
     }
@@ -378,10 +358,17 @@ public class GameService {
     // ---------- Mapping rows to models ----------
 
     private static Game mapGame(ResultSet rs) throws SQLException {
-        return new Game(rs.getInt("game_id"), rs.getString("title"), rs.getString("developer"),
-                rs.getString("publisher"), rs.getInt("release_year"), rs.getString("genre"),
-                rs.getString("platforms"), rs.getString("description"),
+        return new Game(rs.getInt("game_id"), rs.getString("title"), rs.getString("genres"),
+                rs.getString("platforms"), rs.getString("summary"), rs.getString("storyline"),
+                nullableDouble(rs, "critic_rating"), nullableDouble(rs, "hours_main"),
+                nullableDouble(rs, "hours_extra"), nullableDouble(rs, "hours_completionist"),
                 rs.getDouble("avg_rating"), rs.getInt("review_count"));
+    }
+
+    /** getDouble returns 0 for NULL; this keeps "no value" as null. */
+    private static Double nullableDouble(ResultSet rs, String column) throws SQLException {
+        double value = rs.getDouble(column);
+        return rs.wasNull() ? null : value;
     }
 
     private static Review mapReview(ResultSet rs, String viewer) throws SQLException {
@@ -432,10 +419,12 @@ public class GameService {
         return queryList(sql, mapper, params).stream().findFirst();
     }
 
-    /** Runs an INSERT / UPDATE / DELETE on its own connection. Returns the number of rows changed. */
+    /** Runs an INSERT / UPDATE / DELETE. Returns the number of rows changed. */
     private int update(String sql, Object... params) {
-        try (Connection conn = dataSource.getConnection()) {
-            return execute(conn, sql, params);
+        try (Connection conn = dataSource.getConnection();
+                PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            setParams(pstmt, params);
+            return pstmt.executeUpdate();
         } catch (SQLException e) {
             // MySQL error 1062 = duplicate key (23505 is the standard SQLState for the same thing).
             // Other constraint errors, like a missing foreign key, are real errors.
@@ -443,14 +432,6 @@ public class GameService {
                 throw new DuplicateRowException(e);
             }
             throw databaseError(e);
-        }
-    }
-
-    /** Runs an INSERT / UPDATE / DELETE on the given connection (for transactions). */
-    private static int execute(Connection conn, String sql, Object... params) throws SQLException {
-        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            setParams(pstmt, params);
-            return pstmt.executeUpdate();
         }
     }
 

@@ -12,6 +12,11 @@
 
 -- =====================================================================
 -- GAMES + REVIEWS (GameService.java)
+--
+-- A game can have several genres (game_genre) and platforms (game_platform),
+-- so each list is joined into one comma separated string with GROUP_CONCAT.
+-- g.rating is the critic score from the dataset (out of 5); the site's own
+-- average rating comes from the review table.
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -21,21 +26,22 @@
 -- Number of games matching the search, for pagination.
 -- GameService.countGames
 -- The three filter conditions are only added when that filter is used:
---   (g.title LIKE ? OR dev.name LIKE ?)  -> '%search text%' twice (% and _ in the text are escaped)
---   ge.name = ?                          -> genre
---   EXISTS (... pl.name = ?)             -> platform
+--   g.title LIKE ?            -> '%search text%' (% and _ in the text are escaped)
+--   EXISTS (... ge.name = ?)  -> genre (matches any of the game's genres)
+--   EXISTS (... pl.name = ?)  -> platform
 SELECT COUNT(*) AS game_count
   FROM game g
-  LEFT JOIN genre ge ON ge.genre_id = g.genre_id
-  LEFT JOIN company dev ON dev.company_id = g.developer_id
- WHERE (g.title LIKE ? OR dev.name LIKE ?)
-   AND ge.name = ?
+ WHERE g.title LIKE ?
+   AND EXISTS (SELECT 1
+                 FROM game_genre gg
+                 JOIN genre ge ON ge.genre_id = gg.genre_id
+                WHERE gg.game_id = g.game_id AND ge.name = ?)
    AND EXISTS (SELECT 1
                  FROM game_platform gp
                  JOIN platform pl ON pl.platform_id = gp.platform_id
                 WHERE gp.game_id = g.game_id AND pl.name = ?);
 
--- One page of games with their genre, developer, publisher, platforms,
+-- One page of games with their genres, platforms, dataset details,
 -- average rating and number of reviews.
 -- GameService.searchGames (paged version)
 -- Same optional filters as above, then LIMIT ? = page size (24), OFFSET ? = (page - 1) * 24.
@@ -43,13 +49,17 @@ SELECT COUNT(*) AS game_count
 --   Title (A-Z)     ORDER BY g.title, g.game_id
 --   Highest rated   ORDER BY avg_rating DESC, review_count DESC, g.title, g.game_id
 --   Most reviewed   ORDER BY review_count DESC, g.title, g.game_id
---   Newest release  ORDER BY g.release_year DESC, g.title, g.game_id
+--   Critic score    ORDER BY g.rating IS NULL, g.rating DESC, g.title, g.game_id
 -- g.game_id is the last tiebreaker so pages never overlap or skip a game.
-SELECT g.game_id, g.title, g.release_year,
-       COALESCE(g.description, '') AS description,
-       COALESCE(ge.name, '') AS genre,
-       COALESCE(dev.name, '') AS developer,
-       COALESCE(pub.name, '') AS publisher,
+SELECT g.game_id, g.title,
+       COALESCE(g.summary, '') AS summary,
+       COALESCE(g.storyline, '') AS storyline,
+       g.rating AS critic_rating,
+       g.hours_main, g.hours_extra, g.hours_completionist,
+       COALESCE((SELECT GROUP_CONCAT(ge.name ORDER BY ge.name SEPARATOR ', ')
+                   FROM game_genre gg
+                   JOIN genre ge ON ge.genre_id = gg.genre_id
+                  WHERE gg.game_id = g.game_id), '') AS genres,
        COALESCE((SELECT GROUP_CONCAT(pl.name ORDER BY pl.name SEPARATOR ', ')
                    FROM game_platform gp
                    JOIN platform pl ON pl.platform_id = gp.platform_id
@@ -57,14 +67,14 @@ SELECT g.game_id, g.title, g.release_year,
        COALESCE(rs.rating_avg, 0) AS avg_rating,
        COALESCE(rs.rating_count, 0) AS review_count
   FROM game g
-  LEFT JOIN genre ge ON ge.genre_id = g.genre_id
-  LEFT JOIN company dev ON dev.company_id = g.developer_id
-  LEFT JOIN company pub ON pub.company_id = g.publisher_id
   LEFT JOIN (SELECT game_id, AVG(rating) AS rating_avg, COUNT(*) AS rating_count
                FROM review
               GROUP BY game_id) rs ON rs.game_id = g.game_id
- WHERE (g.title LIKE ? OR dev.name LIKE ?)
-   AND ge.name = ?
+ WHERE g.title LIKE ?
+   AND EXISTS (SELECT 1
+                 FROM game_genre gg
+                 JOIN genre ge ON ge.genre_id = gg.genre_id
+                WHERE gg.game_id = g.game_id AND ge.name = ?)
    AND EXISTS (SELECT 1
                  FROM game_platform gp
                  JOIN platform pl ON pl.platform_id = gp.platform_id
@@ -76,7 +86,7 @@ SELECT g.game_id, g.title, g.release_year,
 -- GameService.getGenres
 SELECT ge.name
   FROM genre ge
- WHERE EXISTS (SELECT 1 FROM game g WHERE g.genre_id = ge.genre_id)
+ WHERE EXISTS (SELECT 1 FROM game_genre gg WHERE gg.genre_id = ge.genre_id)
  ORDER BY ge.name;
 
 -- Platform dropdown: platforms that have games.
@@ -93,12 +103,17 @@ SELECT pl.name
 -- Leaderboard: highest average rating first, only games with enough reviews.
 -- GameService.getTopRated
 -- ? = minimum number of reviews (2), ? = limit (25 on /top, 6 on the home page).
--- On /top?genre=... the condition "ge.name = ?" (genre) is added before the review minimum.
-SELECT g.game_id, g.title, g.release_year,
-       COALESCE(g.description, '') AS description,
-       COALESCE(ge.name, '') AS genre,
-       COALESCE(dev.name, '') AS developer,
-       COALESCE(pub.name, '') AS publisher,
+-- On /top?genre=... the genre EXISTS condition from the browse page (? = genre)
+-- is added before the review minimum.
+SELECT g.game_id, g.title,
+       COALESCE(g.summary, '') AS summary,
+       COALESCE(g.storyline, '') AS storyline,
+       g.rating AS critic_rating,
+       g.hours_main, g.hours_extra, g.hours_completionist,
+       COALESCE((SELECT GROUP_CONCAT(ge.name ORDER BY ge.name SEPARATOR ', ')
+                   FROM game_genre gg
+                   JOIN genre ge ON ge.genre_id = gg.genre_id
+                  WHERE gg.game_id = g.game_id), '') AS genres,
        COALESCE((SELECT GROUP_CONCAT(pl.name ORDER BY pl.name SEPARATOR ', ')
                    FROM game_platform gp
                    JOIN platform pl ON pl.platform_id = gp.platform_id
@@ -106,9 +121,6 @@ SELECT g.game_id, g.title, g.release_year,
        COALESCE(rs.rating_avg, 0) AS avg_rating,
        COALESCE(rs.rating_count, 0) AS review_count
   FROM game g
-  LEFT JOIN genre ge ON ge.genre_id = g.genre_id
-  LEFT JOIN company dev ON dev.company_id = g.developer_id
-  LEFT JOIN company pub ON pub.company_id = g.publisher_id
   LEFT JOIN (SELECT game_id, AVG(rating) AS rating_avg, COUNT(*) AS rating_count
                FROM review
               GROUP BY game_id) rs ON rs.game_id = g.game_id
@@ -119,11 +131,15 @@ SELECT g.game_id, g.title, g.release_year,
 -- "Most reviewed" row on the home page.
 -- GameService.getMostReviewed
 -- ? = limit (4)
-SELECT g.game_id, g.title, g.release_year,
-       COALESCE(g.description, '') AS description,
-       COALESCE(ge.name, '') AS genre,
-       COALESCE(dev.name, '') AS developer,
-       COALESCE(pub.name, '') AS publisher,
+SELECT g.game_id, g.title,
+       COALESCE(g.summary, '') AS summary,
+       COALESCE(g.storyline, '') AS storyline,
+       g.rating AS critic_rating,
+       g.hours_main, g.hours_extra, g.hours_completionist,
+       COALESCE((SELECT GROUP_CONCAT(ge.name ORDER BY ge.name SEPARATOR ', ')
+                   FROM game_genre gg
+                   JOIN genre ge ON ge.genre_id = gg.genre_id
+                  WHERE gg.game_id = g.game_id), '') AS genres,
        COALESCE((SELECT GROUP_CONCAT(pl.name ORDER BY pl.name SEPARATOR ', ')
                    FROM game_platform gp
                    JOIN platform pl ON pl.platform_id = gp.platform_id
@@ -131,9 +147,6 @@ SELECT g.game_id, g.title, g.release_year,
        COALESCE(rs.rating_avg, 0) AS avg_rating,
        COALESCE(rs.rating_count, 0) AS review_count
   FROM game g
-  LEFT JOIN genre ge ON ge.genre_id = g.genre_id
-  LEFT JOIN company dev ON dev.company_id = g.developer_id
-  LEFT JOIN company pub ON pub.company_id = g.publisher_id
   LEFT JOIN (SELECT game_id, AVG(rating) AS rating_avg, COUNT(*) AS rating_count
                FROM review
               GROUP BY game_id) rs ON rs.game_id = g.game_id
@@ -168,11 +181,15 @@ SELECT r.review_id, r.game_id, g.title AS game_title, u.username,
 -- One game with its review statistics.
 -- GameService.findGame
 -- ? = game_id
-SELECT g.game_id, g.title, g.release_year,
-       COALESCE(g.description, '') AS description,
-       COALESCE(ge.name, '') AS genre,
-       COALESCE(dev.name, '') AS developer,
-       COALESCE(pub.name, '') AS publisher,
+SELECT g.game_id, g.title,
+       COALESCE(g.summary, '') AS summary,
+       COALESCE(g.storyline, '') AS storyline,
+       g.rating AS critic_rating,
+       g.hours_main, g.hours_extra, g.hours_completionist,
+       COALESCE((SELECT GROUP_CONCAT(ge.name ORDER BY ge.name SEPARATOR ', ')
+                   FROM game_genre gg
+                   JOIN genre ge ON ge.genre_id = gg.genre_id
+                  WHERE gg.game_id = g.game_id), '') AS genres,
        COALESCE((SELECT GROUP_CONCAT(pl.name ORDER BY pl.name SEPARATOR ', ')
                    FROM game_platform gp
                    JOIN platform pl ON pl.platform_id = gp.platform_id
@@ -180,9 +197,6 @@ SELECT g.game_id, g.title, g.release_year,
        COALESCE(rs.rating_avg, 0) AS avg_rating,
        COALESCE(rs.rating_count, 0) AS review_count
   FROM game g
-  LEFT JOIN genre ge ON ge.genre_id = g.genre_id
-  LEFT JOIN company dev ON dev.company_id = g.developer_id
-  LEFT JOIN company pub ON pub.company_id = g.publisher_id
   LEFT JOIN (SELECT game_id, AVG(rating) AS rating_avg, COUNT(*) AS rating_count
                FROM review
               GROUP BY game_id) rs ON rs.game_id = g.game_id
@@ -283,25 +297,16 @@ UPDATE review
 -- Post a new review (only runs if the UPDATE above changed no rows).
 -- ? = game_id, ? = rating, ? = title, ? = body, ? = username
 INSERT INTO review (user_id, game_id, rating, title, body, created_at, edited)
-SELECT u.user_id, ?, ?, ?, ?, CURRENT_TIMESTAMP, FALSE
+SELECT u.user_id, ?, ?, ?, ?, CURRENT_DATE, FALSE
   FROM `user` u
  WHERE u.username = ?;
 
 -- ---------------------------------------------------------------------
 -- Delete a review: POST /reviews/{reviewId}/delete  (GameService.deleteReview)
--- Both statements run in one transaction. Only the author can delete:
--- if the username does not match, both delete nothing.
+-- Only the author can delete: if the username does not match, nothing is
+-- deleted. The review's helpful votes go with it (ON DELETE CASCADE).
 -- ---------------------------------------------------------------------
 
--- First remove the review's helpful votes (they reference the review).
--- ? = review_id, ? = username
-DELETE FROM helpful_vote
- WHERE review_id IN (SELECT r.review_id
-                       FROM review r
-                       JOIN `user` u ON u.user_id = r.user_id
-                      WHERE r.review_id = ? AND u.username = ?);
-
--- Then the review itself.
 -- ? = review_id, ? = username
 DELETE FROM review
  WHERE review_id = ?
