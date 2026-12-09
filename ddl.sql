@@ -1,5 +1,6 @@
--- Critical Hit: database schema
--- Games come from the PlayMyData dataset (IGDB metadata).
+-- Gettit: database schema
+-- The games, genres and platforms are a hand-picked set based on IGN reviews
+-- (see datasource.txt).
 
 create database if not exists critical_hit;
 use critical_hit;
@@ -16,7 +17,6 @@ create table if not exists user (
     check (char_length(username) >= 3)
 );
 
--- genre_id and platform_id keep the numbers used in genres.csv and platforms.csv.
 create table if not exists genre (
     genre_id int auto_increment,
     name varchar(50) not null,
@@ -31,8 +31,8 @@ create table if not exists platform (
     unique (name)
 );
 
--- game_id keeps the "id" from the dataset. Titles are not unique in the data.
--- rating and the hours columns are empty when the dataset has no value.
+-- rating is the critic score out of 5 (converted from IGN's 10-point score).
+-- rating and the hours columns may be empty (NULL) when a game has no value.
 create table if not exists game (
     game_id int auto_increment,
     title varchar(255) not null,
@@ -96,3 +96,13 @@ create table if not exists library_entry (
     foreign key (game_id) references game(game_id) on delete cascade,
     check (status in ('Playing', 'Completed', 'Wishlist', 'Dropped'))
 );
+
+-- Indexes (measurements in perf.txt).
+-- review_game_rating: the per-game review statistics (AVG/COUNT of rating
+-- grouped by game_id) and the rating breakdown read only this index.
+-- Because it starts with game_id it also serves the review.game_id foreign key.
+create index review_game_rating on review (game_id, rating);
+
+-- review_created: the home page finds the newest reviews from this index
+-- instead of sorting the whole review table.
+create index review_created on review (created_at);

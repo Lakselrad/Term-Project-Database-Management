@@ -1,150 +1,113 @@
-# Gettit – Video Game Review Site
+Gettit - Video Game Review Site
+CSCI 4370/6370 Term Project, Group 1
 
-Spring Boot + Mustache front-end template for the CSCI 4370/6370 term project.
-
-> **Status:** games, reviews, accounts and libraries all come from MySQL through JDBC,
-> using the schema in `ddl.sql`.
-
-## Run it
-
-```bash
-mvn spring-boot:run
-```
-
-The MySQL database must be running with the tables and data loaded (connection settings are in
-`application.properties`). Then open http://localhost:8080 and log in with one of the
-demo accounts from `data.sql`.
-
-## Pages
-
-| URL | Page | What it shows |
-| --- | --- | --- |
-| `/login`, `/register`, `/logout` | Auth | Sign in / sign up (BCrypt-hashed passwords) |
-| `/` | Home | Top rated games, latest reviews, most reviewed |
-| `/games` | Browse | Search + filter by genre/platform + sort, 24 games per page |
-| `/games/{id}` | Game details | Info, average score, rating breakdown, reviews, write/edit review, add to library |
-| `/top` | Top rated | Leaderboard by average rating, filter by genre |
-| `/library` | My library | Your games by status (Playing / Completed / Wishlist / Dropped) |
-| `/users/{username}` | Profile | User stats, library preview, all their reviews |
-| `/assistant` | Game assistant | Natural language search (placeholder for an AI integration) |
-
-User actions (these will map to INSERT / UPDATE / DELETE queries later):
-
-- Post review / update review: `POST /games/{id}/review`
-- Delete review: `POST /reviews/{id}/delete`
-- Mark review helpful (toggle): `POST /reviews/{id}/helpful`
-- Add / change / remove library status: `POST /library/{gameId}`
-- Register: `POST /register`
-
-## Project layout
-
-```
-src/main/java/uga/csx370/criticalhit/
-├── App.java                     entry point
-├── config/                      WebConfig (login interceptor), MustacheConfig
-├── components/                  AuthInterceptor, GlobalModelAttributes (navbar user)
-├── controllers/                 one controller per page
-├── models/                      Game, Review, User, LibraryEntry + small view helpers
-├── services/                    GameService, LibraryService, UserService, AssistantService
-└── utility/Format.java          stars, colors, redirects with messages
-src/main/resources/
-├── templates/                   *_page.mustache + fragments/
-└── static/                      css/styles.css, js/main.js
-```
-
-## Connecting the database
-
-1. Done: the MySQL + JDBC dependencies in `pom.xml` and the `spring.datasource.*`
-   lines in `application.properties` are enabled.
-2. Done: `GameService`, `UserService` and `LibraryService` use `DataSource` and prepared statements.
-3. Done: `MockDataStore.java` is deleted.
-4. Add any new queries to `queries.sql`.
-
-## Notes for the team
-
-- Mustache can't compare values, so things like the "selected" dropdown option are
-  computed in Java (see `models/Option.java`).
-- Missing or null template variables render as empty text (configured in `MustacheConfig`).
-- Cover art: save an image as `src/main/resources/static/images/covers/<gameId>.jpg`
-  (the id is the number in the game's URL, e.g. `/games/8`), then restart the app.
-  Games without an image keep the generated gradient + initials.
+Team members
+- Lior Akselrad
+- Poojitha Kommineni
+- Aden Rubenstein
+- Liam Keenan
+- Aris Manglogiannis
 
 
-# Team Tasks
+WHAT EACH MEMBER DID
 
-## Completed: Teammate 1 - Lior
+Lior Akselrad
+- Set up the Spring Boot + Maven project with Mustache templates.
+- Built every page and the shared page parts: home, browse, game details,
+  top rated, library, profile, game assistant, login, register, error.
+- Styling (styles.css), page interactions (main.js) and cover images for games.
+- Controllers and models for the pages; the first (mock data) versions of
+  search, filters, sorting, reviews, helpful votes, library and profile stats.
+- Signup and login with BCrypt password hashing and login-required pages.
+- First keyword-based version of the game assistant; README.md; renamed the
+  app to Gettit.
 
-The app skeleton and front end. It currently runs on temporary in-memory data (`MockDataStore.java`), with no MySQL yet.
+Poojitha Kommineni
+- prelim.pdf: problem, solution, user interfaces, preliminary ER diagram,
+  technologies.
+- db_design.pdf: ER model, tables from the ER model, functional dependencies,
+  normalization to BCNF and the comparison of both designs.
+- ddl.sql: the database schema.
+- Gemini API integration for the game assistant (AssistantService.java).
 
-- [x] Spring Boot + Maven project setup with Mustache templates
-- [x] Pages: home, browse, game details, top rated, library, profile, game assistant, login, register, error
-- [x] Shared page fragments (navbar, footer, game cards, review cards, messages)
-- [x] Styling (`styles.css`) and small page interactions (`main.js`)
-- [x] Controllers, models and placeholder services for the pages
-- [x] Search, genre/platform filters and sorting (on mock data)
-- [x] Post, edit and delete reviews, rating breakdown, helpful votes (on mock data)
-- [x] Library statuses and profile stats (on mock data)
-- [x] Signup/login with BCrypt hashing and login-required pages (accounts not saved to a database)
-- [x] Keyword-based placeholder for the AI game assistant
-- [x] Mock data: 20 games, 8 demo users, sample reviews and libraries
-- [x] `README.md` with run instructions
+Aden Rubenstein
+- Picked the 10 games and wrote the game, genre, platform, game_genre and
+  game_platform data in data.sql.
+- First version of the user, review, helpful vote and library data, and
+  datasource.txt.
+- First version of perf.txt (index testing).
 
-Run with `mvn spring-boot:run`, then open http://localhost:8080.
+Liam Keenan
+- Connected UserService.java and LibraryService.java to MySQL with prepared
+  statements (login, registration, library, profile stats).
+- Profile page queries, including the favorite genre query.
+- Removed the mock data store once every service used the database.
+- security.txt, and the account and library queries in queries.sql.
 
-## Remaining work
+Aris Manglogiannis
+- Connected the app to MySQL (pom.xml, application.properties) and wrote
+  GameService.java: search, genre/platform filters, sorting, pagination,
+  top rated, rating breakdown, reviews, helpful votes.
+- Assembled queries.sql (purpose, Java method and page URL for every query)
+  and updated the code to the final ddl.sql schema.
+- Wrote the data generator (datagen/GenerateData.java) for the final users,
+  reviews, helpful votes and library entries, including the test accounts.
+- Chose and measured the two indexes (perf.txt), and improved the assistant's
+  keyword matching.
+- Submission checklist and demo video script in README.md.
 
 
-The final schema is `ddl.sql` (based on the PlayMyData dataset). It differs from the first draft:
-there is no `company` table, genres go through `game_genre` (a game can have several),
-and `game` has `summary` / `rating` / `hours_*` instead of `release_year` / `description`.
-`GameService` now matches it: search is by title only, the "Newest release" sort is replaced by
-"Critic score" (`game.rating`), game pages show the critic score and hours to beat, and the
-assistant no longer filters by release year.
+TECHNOLOGIES AND LIBRARIES
 
-### Poojitha: Design + AI
+- Java 17, Maven
+- Spring Boot 3.1.4: spring-boot-starter-web (embedded Tomcat, Jackson for
+  JSON), spring-boot-starter-mustache (page templates),
+  spring-boot-starter-jdbc (JDBC with the HikariCP connection pool)
+- spring-security-crypto (BCryptPasswordEncoder, for password hashing only)
+- MySQL 8.4 (run in Docker) and MySQL Connector/J 8.0.33 (mysql-connector-java)
+- Google Gemini API (gemini-3.5-flash-lite), called with Java's built-in
+  java.net.http.HttpClient
+- Font Awesome 5.15.3 (icons), HTML, CSS, JavaScript
+- Git and GitHub
 
-- [ ] `prelim.pdf`: title, problem, solution, user interfaces, preliminary ER diagram, technologies
-- [ ] `db_design.pdf`: ER model, resulting tables, functional dependencies, normalization to BCNF/3NF, comparison of both table sets
-- [ ] `ddl.sql`
-- [ ] Gemini integration in `AssistantService.java`
 
-### Aden: Data + performance 
+DATABASE CONNECTION (JDBC, set in src/main/resources/application.properties)
 
-- [ ] Docker MySQL setup
-- [ ] Load the games dataset
-- [ ] Generate users (BCrypt-hashed passwords), reviews, votes and library entries; at least one table over 1000 rows
-- [ ] `data.sql` and `datasource.txt`
-- [ ] At least 2 indexes, with before and after timings in `perf.txt`
+- Database name: critical_hit
+- Username:      root
+- Password:      mysqlpass
+- URL:           jdbc:mysql://localhost:33306/critical_hit  (MySQL on port 33306)
 
-### Liam: Accounts + library 
 
-- [x] Enable MySQL and JDBC in `pom.xml` and `application.properties` (done with Aris's `GameService` work)
-- [x] Connect `UserService.java` and `LibraryService.java` using prepared statements
-- [x] Profile queries, including favorite genre in SQL (`ProfileController.java`)
-- [x] Remove the `MockDataStore.DEMO_PASSWORD` reference in `LoginController.java`
-- [x] Delete `MockDataStore.java` after all services are connected
-- [x] `security.txt`
-- [x] Account and library queries added to `queries.sql`
+TEST ACCOUNTS (from data.sql)
 
-### Aris: Games + reviews 
+  Username        Password
+  maya_plays      levelup2026
+  jordan_k        controller88
+  sam_speedruns   speedrun2026
 
-- [x] Connect `GameService.java` using prepared statements
-- [x] Search, filters, top rated and rating breakdown in SQL
-- [x] Post, edit, delete and helpful votes
-- [x] Update `Review.java` to take the helpful count and "marked" flag from SQL
-- [x] Pagination on the browse page
-- [x] Assemble `queries.sql` (games + reviews done; add the account/library/profile and assistant queries when those are connected)
-- [x] Update `GameService.java` and `queries.sql` to the final `ddl.sql` schema
+Every other user in data.sql has the password gettit2026.
 
-### Order
 
-1. Person 1 drafts `ddl.sql`.
-2. Person 3 pushes the JDBC setup.
-3. Person 2 loads a small sample, then the full data.
-4. Persons 3 and 4 connect their services.
-5. Person 2 times the indexes. Person 1 connects Gemini after search works.
+HOW TO RUN
 
-# AI Disclosure
+1. Start MySQL 8 on port 33306 with root password mysqlpass, e.g. with Docker:
+     docker run --name critical-hit-db -e MYSQL_ROOT_PASSWORD=mysqlpass -p 33306:3306 -d mysql:8.4
+2. Create the schema and load the data (from the project folder):
+     docker exec -i critical-hit-db mysql -uroot -pmysqlpass < ddl.sql
+     docker exec -i critical-hit-db mysql -uroot -pmysqlpass critical_hit < data.sql
+3. Optional: set a Gemini API key for the game assistant. Without a key the
+   assistant uses keyword matching instead.
+     export GEMINI_API_KEY="your-key-here"
+4. Compile and start:
+     mvn clean compile
+     mvn spring-boot:run
+5. Open http://localhost:8080 and log in with a test account above.
+
+
+AI DISCLOSURE
+
+Lior Akselrad
 
 Tool: Claude Code
 

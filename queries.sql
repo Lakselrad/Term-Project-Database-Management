@@ -1,5 +1,5 @@
 -- =====================================================================
--- Critical Hit - SQL queries used by the web app
+-- Gettit - SQL queries used by the web app
 --
 -- Every query runs as a JDBC PreparedStatement. "?" marks a parameter;
 -- the comment above each query says what goes in each "?", in order, and
@@ -24,7 +24,7 @@
 -- ---------------------------------------------------------------------
 
 -- Number of games matching the search, for pagination.
--- GameService.countGames
+-- GameService.countGames, /games
 -- The three filter conditions are only added when that filter is used:
 --   g.title LIKE ?            -> '%search text%' (% and _ in the text are escaped)
 --   EXISTS (... ge.name = ?)  -> genre (matches any of the game's genres)
@@ -43,7 +43,7 @@ SELECT COUNT(*) AS game_count
 
 -- One page of games with their genres, platforms, dataset details,
 -- average rating and number of reviews.
--- GameService.searchGames (paged version)
+-- GameService.searchGames (paged version), /games
 -- Same optional filters as above, then LIMIT ? = page size (24), OFFSET ? = (page - 1) * 24.
 -- The ORDER BY depends on the sort dropdown (fixed strings picked in Java):
 --   Title (A-Z)     ORDER BY g.title, g.game_id
@@ -83,14 +83,14 @@ SELECT g.game_id, g.title,
  LIMIT ? OFFSET ?;
 
 -- Genre dropdown (also the genre pills on /top): genres that have games.
--- GameService.getGenres
+-- GameService.getGenres, /games, /top and /assistant
 SELECT ge.name
   FROM genre ge
  WHERE EXISTS (SELECT 1 FROM game_genre gg WHERE gg.genre_id = ge.genre_id)
  ORDER BY ge.name;
 
 -- Platform dropdown: platforms that have games.
--- GameService.getPlatforms
+-- GameService.getPlatforms, /games and /assistant
 SELECT pl.name
   FROM platform pl
  WHERE EXISTS (SELECT 1 FROM game_platform gp WHERE gp.platform_id = pl.platform_id)
@@ -101,7 +101,7 @@ SELECT pl.name
 -- ---------------------------------------------------------------------
 
 -- Leaderboard: highest average rating first, only games with enough reviews.
--- GameService.getTopRated
+-- GameService.getTopRated, /top and / (home page)
 -- ? = minimum number of reviews (2), ? = limit (25 on /top, 6 on the home page).
 -- On /top?genre=... the genre EXISTS condition from the browse page (? = genre)
 -- is added before the review minimum.
@@ -129,7 +129,7 @@ SELECT g.game_id, g.title,
  LIMIT ?;
 
 -- "Most reviewed" row on the home page.
--- GameService.getMostReviewed
+-- GameService.getMostReviewed, / (home page)
 -- ? = limit (4)
 SELECT g.game_id, g.title,
        COALESCE(g.summary, '') AS summary,
@@ -154,8 +154,11 @@ SELECT g.game_id, g.title,
  LIMIT ?;
 
 -- Latest reviews on the home page, with helpful counts for the viewer.
--- GameService.getRecentReviews
+-- GameService.getRecentReviews, / (home page)
 -- ? = viewer's username, ? = limit (6)
+-- The derived table "newest" finds the newest review ids first, reading only
+-- the first entries of the review_created index (see perf.txt); the outer
+-- query then fetches the details of just those reviews.
 SELECT r.review_id, r.game_id, g.title AS game_title, u.username,
        r.rating, r.title, r.body, r.created_at, r.edited,
        (SELECT COUNT(*)
@@ -166,11 +169,14 @@ SELECT r.review_id, r.game_id, g.title AS game_title, u.username,
                  JOIN `user` voter ON voter.user_id = hv.user_id
                 WHERE hv.review_id = r.review_id
                   AND voter.username = ?) AS marked_helpful
-  FROM review r
+  FROM (SELECT review_id
+          FROM review
+         ORDER BY created_at DESC, review_id DESC
+         LIMIT ?) newest
+  JOIN review r ON r.review_id = newest.review_id
   JOIN game g ON g.game_id = r.game_id
   JOIN `user` u ON u.user_id = r.user_id
- ORDER BY r.created_at DESC, r.review_id DESC
- LIMIT ?;
+ ORDER BY r.created_at DESC, r.review_id DESC;
 
 -- ---------------------------------------------------------------------
 -- Game details page: /games/{gameId}  (GameController.gamePage)
@@ -179,7 +185,7 @@ SELECT r.review_id, r.game_id, g.title AS game_title, u.username,
 -- ---------------------------------------------------------------------
 
 -- One game with its review statistics.
--- GameService.findGame
+-- GameService.findGame, /games/{gameId} (also /library and /users/{username})
 -- ? = game_id
 SELECT g.game_id, g.title,
        COALESCE(g.summary, '') AS summary,
@@ -204,7 +210,7 @@ SELECT g.game_id, g.title,
 
 -- Rating breakdown: number and percent of reviews for each star value,
 -- 5 down to 1, including star values nobody picked.
--- GameService.getRatingDistribution
+-- GameService.getRatingDistribution, /games/{gameId}
 -- ? = game_id
 SELECT s.stars,
        COUNT(r.review_id) AS review_count,
@@ -217,7 +223,7 @@ SELECT s.stars,
  ORDER BY s.stars DESC;
 
 -- All reviews of the game, with the helpful count and whether the viewer marked each one.
--- GameService.getReviewsForGame
+-- GameService.getReviewsForGame, /games/{gameId}
 -- ? = viewer's username, ? = game_id
 -- The ORDER BY depends on the review sort pills (fixed strings picked in Java):
 --   Most helpful  ORDER BY helpful_count DESC, r.created_at DESC, r.review_id DESC
@@ -241,7 +247,7 @@ SELECT r.review_id, r.game_id, g.title AS game_title, u.username,
  ORDER BY helpful_count DESC, r.created_at DESC, r.review_id DESC;
 
 -- The logged in user's own review of the game (fills the "Edit your review" form).
--- GameService.findUserReview
+-- GameService.findUserReview, /games/{gameId}
 -- ? = username (as viewer), ? = game_id, ? = username
 SELECT r.review_id, r.game_id, g.title AS game_title, u.username,
        r.rating, r.title, r.body, r.created_at, r.edited,
@@ -263,7 +269,7 @@ SELECT r.review_id, r.game_id, g.title AS game_title, u.username,
 -- ---------------------------------------------------------------------
 
 -- All reviews written by a user, newest first.
--- GameService.getReviewsByUser
+-- GameService.getReviewsByUser, /users/{username}
 -- ? = viewer's username, ? = profile username
 SELECT r.review_id, r.game_id, g.title AS game_title, u.username,
        r.rating, r.title, r.body, r.created_at, r.edited,
@@ -287,14 +293,14 @@ SELECT r.review_id, r.game_id, g.title AS game_title, u.username,
 -- so we try to update first and insert only if nothing was updated.
 -- ---------------------------------------------------------------------
 
--- Edit the user's existing review and mark it as edited.
+-- Edit the user's existing review and mark it as edited. POST /games/{gameId}/review
 -- ? = rating, ? = title, ? = body, ? = game_id, ? = username
 UPDATE review
    SET rating = ?, title = ?, body = ?, edited = TRUE
  WHERE game_id = ?
    AND user_id = (SELECT user_id FROM `user` WHERE username = ?);
 
--- Post a new review (only runs if the UPDATE above changed no rows).
+-- Post a new review (only if the UPDATE above changed no rows). POST /games/{gameId}/review
 -- ? = game_id, ? = rating, ? = title, ? = body, ? = username
 INSERT INTO review (user_id, game_id, rating, title, body, created_at, edited)
 SELECT u.user_id, ?, ?, ?, ?, CURRENT_DATE, FALSE
@@ -307,7 +313,7 @@ SELECT u.user_id, ?, ?, ?, ?, CURRENT_DATE, FALSE
 -- deleted. The review's helpful votes go with it (ON DELETE CASCADE).
 -- ---------------------------------------------------------------------
 
--- ? = review_id, ? = username
+-- POST /reviews/{reviewId}/delete; ? = review_id, ? = username
 DELETE FROM review
  WHERE review_id = ?
    AND user_id = (SELECT user_id FROM `user` WHERE username = ?);
@@ -316,7 +322,7 @@ DELETE FROM review
 -- Helpful vote toggle: POST /reviews/{reviewId}/helpful  (GameService.toggleHelpful)
 -- ---------------------------------------------------------------------
 
--- Remove the user's vote if they already voted.
+-- Remove the user's vote if they already voted. POST /reviews/{reviewId}/helpful
 -- ? = review_id, ? = username
 DELETE FROM helpful_vote
  WHERE review_id = ?
@@ -324,7 +330,7 @@ DELETE FROM helpful_vote
 
 -- Otherwise (the DELETE changed no rows) add a vote. The join condition
 -- u.user_id <> r.user_id means you cannot vote on your own review.
--- ? = review_id, ? = username
+-- POST /reviews/{reviewId}/helpful; ? = review_id, ? = username
 INSERT INTO helpful_vote (review_id, user_id)
 SELECT r.review_id, u.user_id
   FROM review r
@@ -414,5 +420,13 @@ SELECT ge.name
 
 
 -- =====================================================================
--- GAME ASSISTANT (AssistantService.java) - to be added with the Gemini integration
+-- GAME ASSISTANT: /assistant (AssistantService.java)
+--
+-- The assistant has no SQL of its own, and Gemini never writes SQL. It runs
+-- queries listed above:
+--   1. GameService.getGenres and GameService.getPlatforms, to give Gemini (or
+--      the keyword matcher) the genres and platforms that exist in the database.
+--   2. GameService.searchGames (the browse query without LIMIT / OFFSET), with
+--      the genre and platform it understood and ORDER BY avg_rating DESC,
+--      review_count DESC, g.title, g.game_id.
 -- =====================================================================

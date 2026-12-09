@@ -33,9 +33,9 @@ public class AssistantController {
         mv.addObject("activeAssistant", true);
         mv.addObject("examples", List.of(
                 "Best RPGs on PC",
-                "Cozy games on Switch",
-                "Top shooters on PlayStation",
-                "Great adventure games on Xbox"));
+                "Sports games to play with friends on Switch",
+                "Shooters on PlayStation",
+                "Adventure games on Xbox"));
         if (!Format.isBlank(prompt)) {
             mv.addObject("prompt", prompt);
             mv.addObject("result", assistantService.ask(prompt));

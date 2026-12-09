@@ -51,20 +51,22 @@ public class AssistantService {
         List<String> understood = new ArrayList<>();
         //ask gemini for the genre and the platform. if not, it uses keywords.
 
-        String[] fromGemini = askGemini(prompt, gameService.getGenres(), gameService.getPlatforms());
+        List<String> genres = gameService.getGenres();
+        List<String> platforms = gameService.getPlatforms();
+        String[] fromGemini = askGemini(prompt, genres, platforms);
         understood.add(fromGemini != null ? "Interpreted by Gemini" : "Interpreted by keyword matching");
-    
+
         String genre = null;
         if (fromGemini != null) {
             genre = fromGemini[0];
         } else {
-            for (String g : gameService.getGenres()) {
+            for (String g : genres) {
                 if (p.contains(g.toLowerCase()) || p.contains(g.toLowerCase().replace("-", " "))) {
                     genre = g;
                 }
             }
             if (genre == null) {
-                genre = genreFromSynonym(p);
+                genre = genreFromSynonym(p, genres);
             }
         }
         if (genre != null) {
@@ -75,11 +77,13 @@ public class AssistantService {
         if (fromGemini != null) {
             platform = fromGemini[1];
         } else {
-            for (String pl : gameService.getPlatforms()) {
-                if (Pattern.compile("\\b" + Pattern.quote(pl.toLowerCase()) + 
-                "\\b").matcher(p).find()) {
+            for (String pl : platforms) {
+                if (containsWord(p, pl.toLowerCase())) {
                     platform = pl;
                 }
+            }
+            if (platform == null) {
+                platform = platformFromNickname(p, platforms);
             }
         }
         if (platform != null) {
@@ -95,7 +99,7 @@ public class AssistantService {
                 .filter(g -> !onlyGood || g.getAvgRating() >= 4.0)
                 .toList();
 
-        if (understood.isEmpty()) {
+        if (genre == null && platform == null && !onlyGood) {
             understood.add("No filters recognized, showing the highest rated games");
         }
         return new AssistantResult(prompt, understood, games);
@@ -154,22 +158,65 @@ public class AssistantService {
     }
 
 
-    private static String genreFromSynonym(String p) {
-        if (p.contains("fps") || p.contains("shoot")) {
-            return "Shooter";
+    // Everyday words for a genre. Each word lists genres to try in order; only a
+    // genre that exists in the database is used.
+    private static String genreFromSynonym(String p, List<String> genres) {
+        List<String> tries = new ArrayList<>();
+        if (p.contains("fps") || p.contains("shoot") || p.contains("gun")) {
+            tries.add("Shooter");
         }
         if (p.contains("role playing") || p.contains("role-playing")) {
-            return "RPG";
+            tries.add("RPG");
         }
-        if (p.contains("cozy") || p.contains("relaxing") || p.contains("farming")) {
-            return "Simulation";
+        if (p.contains("cozy") || p.contains("relaxing") || p.contains("chill")) {
+            tries.addAll(List.of("Simulation", "Puzzle"));
         }
-        if (p.contains("open world") || p.contains("adventure")) {
-            return "Adventure";
+        if (p.contains("open world") || p.contains("explore")) {
+            tries.add("Adventure");
         }
         if (p.contains("friends") || p.contains("party")) {
-            return "Party";
+            tries.addAll(List.of("Party", "Sports"));
+        }
+        if (p.contains("hockey") || p.contains("soccer") || p.contains("football") || p.contains("basketball")) {
+            tries.add("Sports");
+        }
+        if (p.contains("jump")) {
+            tries.add("Platformer");
+        }
+        for (String t : tries) {
+            String match = findExact(genres, t);
+            if (match != null) {
+                return match;
+            }
         }
         return null;
+    }
+
+    // Short names people use for a platform, e.g. "switch" for "Nintendo Switch".
+    private static final Map<String, String> PLATFORM_NICKNAMES = Map.of(
+            "switch", "Nintendo Switch",
+            "ps4", "PlayStation",
+            "ps5", "PlayStation",
+            "steam", "PC",
+            "computer", "PC",
+            "phone", "Mobile",
+            "iphone", "Mobile",
+            "android", "Mobile");
+
+    private static String platformFromNickname(String p, List<String> platforms) {
+        for (Map.Entry<String, String> nickname : PLATFORM_NICKNAMES.entrySet()) {
+            if (containsWord(p, nickname.getKey())) {
+                String match = findExact(platforms, nickname.getValue());
+                if (match != null) {
+                    return match;
+                }
+            }
+        }
+        return null;
+    }
+
+    // true if word appears in text as a whole word ("pc" matches "on pc", not "pcs")
+    private static boolean containsWord(String text, String word) {
+        return Pattern.compile("\\b" + Pattern.quote(word) + "\\b").matcher(text).find();
     }
 }

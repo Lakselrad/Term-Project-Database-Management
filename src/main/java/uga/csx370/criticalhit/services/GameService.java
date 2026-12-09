@@ -73,7 +73,7 @@ public class GameService {
      * Columns needed to build a Review for one viewer. The first "?" is always
      * the viewer's username (for the "marked helpful" flag).
      */
-    private static final String REVIEW_SELECT = """
+    private static final String REVIEW_COLUMNS = """
             SELECT r.review_id, r.game_id, g.title AS game_title, u.username,
                    r.rating, r.title, r.body, r.created_at, r.edited,
                    (SELECT COUNT(*)
@@ -84,6 +84,9 @@ public class GameService {
                              JOIN `user` voter ON voter.user_id = hv.user_id
                             WHERE hv.review_id = r.review_id
                               AND voter.username = ?) AS marked_helpful
+            """;
+
+    private static final String REVIEW_SELECT = REVIEW_COLUMNS + """
               FROM review r
               JOIN game g ON g.game_id = r.game_id
               JOIN `user` u ON u.user_id = r.user_id
@@ -189,9 +192,22 @@ public class GameService {
                 rs -> mapReview(rs, viewer), viewer, username);
     }
 
+    /**
+     * Newest reviews for the home page. The derived table picks the newest
+     * review ids first, so MySQL reads only the first few entries of the
+     * review_created index instead of sorting every review (see perf.txt).
+     */
     public List<Review> getRecentReviews(int limit, String viewer) {
-        return queryList(REVIEW_SELECT + REVIEWS_NEWEST_FIRST + " LIMIT ?",
-                rs -> mapReview(rs, viewer), viewer, limit);
+        String sql = REVIEW_COLUMNS + """
+                  FROM (SELECT review_id
+                          FROM review
+                         ORDER BY created_at DESC, review_id DESC
+                         LIMIT ?) newest
+                  JOIN review r ON r.review_id = newest.review_id
+                  JOIN game g ON g.game_id = r.game_id
+                  JOIN `user` u ON u.user_id = r.user_id
+                """ + REVIEWS_NEWEST_FIRST;
+        return queryList(sql, rs -> mapReview(rs, viewer), viewer, limit);
     }
 
     public Optional<Review> findUserReview(int gameId, String username) {

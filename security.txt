@@ -1,4 +1,4 @@
-Critical Hit - how user passwords are stored
+Gettit - how user passwords are stored
 
 1. Passwords are hashed with BCrypt, using BCryptPasswordEncoder from the
    spring-security-crypto library (cost factor 10). BCrypt adds a random salt
