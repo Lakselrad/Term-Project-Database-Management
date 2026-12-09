@@ -1,0 +1,44 @@
+INDEX 1:
+
+CREATE INDEX user_lookup
+    ON user (username);
+
+AFFECTED QUERIES:
+1. Latest Reviews (queries.sql line 159)
+    [0.02 sec before, 0.00 after]
+2. All reviews w/ helpful count and current user input (queries.sql line 227)
+    [0.00 sec before & after]
+3. "Edit review" populator (queries.sql line 246)
+    [0.01 sec before, 0.00 after]
+4. Profile page (queries.sql line 268) 
+    [0.00 sec before & after]
+5. Edit / Delete review (queries.sql line 291 / 311) 
+    [0.00 sec before & after]
+6. Toggle Vote (queries.sql line 321 / 328) 
+    [0.00 sec before & after]
+7. Account lookup and load (queries.sql line 340 / 353)
+    [0.00 sec before & after]
+8. User library, summaries, and removal (queries.sql line 361 / 371 / 380 / 398)
+    [0.00 sec before & after]
+
+9. Favorite genre (queries.sql line 405)
+    [0.00 sec before & after]
+
+EXAMPLE TESTING QUERY
+select * from user, helpful_vote 
+    WHERE user.username LIKE CONCAT('%', helpful_vote.user_id, '%');
+Before Index: 0.02 sec  /  After Index: 0.01 sec
+No practical purpose, but makes the computer think for longer than some of the basic queries.
+
+
+INDEX 2:
+
+CREATE INDEX rating_score
+    ON review (rating);
+
+AFFECTED QUERIES:
+
+1. Leaderboard (queries.sql line 108)
+    [0.00 sec before & after]
+2. Rating Breakdown (queries.sql line 209)
+    [0.03 sec before, 0.01 after]
