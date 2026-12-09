@@ -23,6 +23,7 @@ Lior Akselrad
   search, filters, sorting, reviews, helpful votes, library and profile stats.
 - Signup and login with BCrypt password hashing and login-required pages.
 - First keyword-based version of the game assistant; the first README; renamed the app to Gettit.
+- Fixed a server error when the database is reloaded while someone is logged in.
 
 Poojitha Kommineni
 - prelim.pdf: problem, solution, user interfaces, preliminary ER diagram,
@@ -73,11 +74,39 @@ TECHNOLOGIES AND LIBRARIES
 - Git and GitHub
 
 
+HOW TO RUN
+
+1. Start MySQL in Docker (once):
+       docker run --name critical-hit-db -e MYSQL_ROOT_PASSWORD=mysqlpass -p 33306:3306 -d mysql:8.4
+   If the container already exists, start it with: docker start critical-hit-db
+   A new container needs about 30 seconds before it accepts commands.
+
+2. Create the schema and load the data (from the project folder):
+       docker exec -i critical-hit-db mysql -uroot -pmysqlpass < ddl.sql
+       docker exec -i critical-hit-db mysql -uroot -pmysqlpass critical_hit < data.sql
+   To start over with fresh data, first run:
+       docker exec -i critical-hit-db mysql -uroot -pmysqlpass -e "DROP DATABASE IF EXISTS critical_hit"
+
+3. Optional: set a Gemini API key so the game assistant uses Gemini. Without a
+   key the assistant still works, using keyword matching.
+       Mac/Linux:          export GEMINI_API_KEY=your_key
+       Windows PowerShell: $env:GEMINI_API_KEY="your_key"
+       Windows cmd:        set GEMINI_API_KEY=your_key
+
+4. Compile and start the app (Java 17 and Maven required):
+       mvn clean compile
+       mvn spring-boot:run
+
+5. Open http://localhost:8080 and log in with a test account below, or
+   register a new one.
+
+
 DATABASE (JDBC connection)
 
 - Database name: critical_hit
 - Username:      root
 - Password:      mysqlpass
+- Host and port: localhost:33306 (see src/main/resources/application.properties)
 
 
 TEST ACCOUNTS (from data.sql)
@@ -100,7 +129,6 @@ Used for:
   `styles.css`, `main.js`, controllers, models, and the first mock-data services (before the
   database was connected).
 - Later front-end changes: renaming the site to Gettit, optional cover images
-  (`static/images/covers/`), and a fix for the navbar search icon overlapping its text.
 - Documentation: parts of this README, and drafting the script for demo video
 - Testing: setting up Java, Maven and MySQL on my computer, and clicking through every page in a browser before recording.
 
