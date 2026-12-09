@@ -1,4 +1,4 @@
-# Critical Hit – Video Game Review Site
+# Gettit – Video Game Review Site
 
 Spring Boot + Mustache front-end template for the CSCI 4370/6370 term project.
 

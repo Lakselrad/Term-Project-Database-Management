@@ -1,5 +1,5 @@
 /* ==========================================================
-   Critical Hit - styles
+   Gettit - styles
    Colors are CSS variables so the theme is easy to change.
    ========================================================== */
 :root {
@@ -182,7 +182,7 @@ code {
     font-size: 0.85rem;
 }
 
-.nav-search input {
+.nav-search input[type="search"] {
     padding-left: 34px;
     width: 220px;
 }
