@@ -4,7 +4,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 /**
- * Application entry point for the Critical Hit game review site.
+ * Application entry point for the Gettit game review site.
  */
 @SpringBootApplication
 public class App {
