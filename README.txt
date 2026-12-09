@@ -144,11 +144,19 @@ assistant no longer filters by release year.
 4. Persons 3 and 4 connect their services.
 5. Person 2 times the indexes. Person 1 connects Gemini after search works.
 
+# AI Disclosure
 
+Tool: Claude Code
 
+Used for:
 
+- Building the app skeleton and front end: Spring Boot + Maven setup, Mustache templates,
+  `styles.css`, `main.js`, controllers, models, and the first mock-data services (before the
+  database was connected).
+- Later front-end changes: renaming the site to Gettit, optional cover images
+  (`static/images/covers/`), and a fix for the navbar search icon overlapping its text.
+- Documentation: parts of this README, and drafting the script for demo video
+- Testing: setting up Java, Maven and MySQL on my computer, and clicking through every page in a browser before recording.
 
-
-
-
-
+Not used for database work. My commits contain no SQL, and the AI did not write the schema,
+queries, sample data, indexes, ER model or normalization.
