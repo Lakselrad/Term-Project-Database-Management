@@ -662,6 +662,22 @@ textarea {
     flex-shrink: 0;
 }
 
+/* Real cover art: static/images/covers/<gameId>.jpg sits on top of the
+   gradient + initials. If the file is missing, the <img> removes itself. */
+.cover,
+.mini-cover {
+    position: relative;
+    overflow: hidden;
+}
+
+.cover-image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
 .game-card-body {
     padding: 12px;
 }

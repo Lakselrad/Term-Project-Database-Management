@@ -1,6 +1,7 @@
 <a class="game-card" href="/games/{{gameId}}">
     <div class="cover" style="{{coverStyle}}">
         <span class="cover-initials">{{initials}}</span>
+        <img class="cover-image" src="/images/covers/{{gameId}}.jpg" alt="" loading="lazy" onerror="this.remove()">
         <span class="score-badge {{scoreClass}}">{{avgRatingDisplay}}</span>
     </div>
     <div class="game-card-body">

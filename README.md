@@ -65,8 +65,9 @@ src/main/resources/
 - Mustache can't compare values, so things like the "selected" dropdown option are
   computed in Java (see `models/Option.java`).
 - Missing or null template variables render as empty text (configured in `MustacheConfig`).
-- Cover art is a generated gradient + initials. To use real images, add an image URL
-  to `Game` and swap the `.cover` markup in `fragments/game_card.mustache`.
+- Cover art: save an image as `src/main/resources/static/images/covers/<gameId>.jpg`
+  (the id is the number in the game's URL, e.g. `/games/8`), then restart the app.
+  Games without an image keep the generated gradient + initials.
 
 
 # Team Tasks

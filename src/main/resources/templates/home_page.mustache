@@ -47,7 +47,7 @@
                 <div class="compact-list">
                     {{#mostReviewed}}
                     <a class="compact-item" href="/games/{{gameId}}">
-                        <span class="mini-cover" style="{{coverStyle}}">{{initials}}</span>
+                        <span class="mini-cover" style="{{coverStyle}}">{{initials}}<img class="cover-image" src="/images/covers/{{gameId}}.jpg" alt="" loading="lazy" onerror="this.remove()"></span>
                         <span class="compact-text">
                             <strong>{{title}}</strong>
                             <span class="muted small one-line">{{reviewCount}} reviews &middot; {{genres}}</span>

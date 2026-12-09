@@ -29,7 +29,7 @@
             <a class="rank-row {{#podium}}rank-podium{{/podium}}" href="/games/{{#game}}{{gameId}}{{/game}}">
                 <span class="rank-number rank-{{rank}}">#{{rank}}</span>
                 {{#game}}
-                <span class="mini-cover" style="{{coverStyle}}">{{initials}}</span>
+                <span class="mini-cover" style="{{coverStyle}}">{{initials}}<img class="cover-image" src="/images/covers/{{gameId}}.jpg" alt="" loading="lazy" onerror="this.remove()"></span>
                 <span class="rank-title">
                     <strong>{{title}}</strong>
                     <span class="muted small">{{genres}} &middot; Critic score {{criticRatingDisplay}}/5</span>
